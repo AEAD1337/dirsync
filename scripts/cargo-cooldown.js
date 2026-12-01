@@ -135,6 +135,14 @@ async function main() {
       console.log(`cargo-cooldown: ${changes.length} crate version(s) updated, all at least ${DAYS} days old.`);
       return;
     }
+    // A young crate may be impossible to hold on its own while another young
+    // crate needs it: a new windows-sys 0.101.0 pins windows-link 0.101.0
+    // exactly, and holding windows-link first fails. Holding windows-sys
+    // drops that windows-link with it. So a crate that cannot be held (or has
+    // no older version, being new to the lockfile) is retried next round,
+    // after the others' holds; only a round that holds nothing at all fails.
+    const stuck = [];
+    let held = 0;
     for (const c of young) {
       // An earlier hold in this round can already have moved this crate:
       // jiff pins jiff-static exactly, so holding jiff back takes jiff-static
@@ -146,15 +154,19 @@ async function main() {
       // The newest version the lockfile had before that is older than this one.
       const previous = [...(before.get(c.name) ?? [])].filter((v) => compare(v, c.version) < 0).sort(compare).pop();
       if (!previous) {
-        restore(`${c.name} ${c.version} is younger than ${DAYS} days (eligible ${eligible}) and is new to the lockfile, so there is no older version to hold it at`);
+        stuck.push(`${c.name} ${c.version} is younger than ${DAYS} days (eligible ${eligible}) and is new to the lockfile, so there is no older version to hold it at`);
+        continue;
       }
-      console.log(`  hold  ${c.name} ${c.version} -> ${previous} (published ${published.toISOString().slice(0, 10)}, eligible ${eligible})`);
       try {
         cargo(['update', '-p', `${c.name}@${c.version}`, '--precise', previous]);
       } catch {
-        restore(`cargo could not hold ${c.name} back at ${previous}; a dependent may require ${c.version}`);
+        stuck.push(`cargo could not hold ${c.name} back at ${previous}; a dependent may require ${c.version}`);
+        continue;
       }
+      held += 1;
+      console.log(`  hold  ${c.name} ${c.version} -> ${previous} (published ${published.toISOString().slice(0, 10)}, eligible ${eligible})`);
     }
+    if (stuck.length > 0 && held === 0) restore(stuck.join('; '));
   }
   restore(`still finding young versions after ${MAX_ROUNDS} rounds`);
 }
