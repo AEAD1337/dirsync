@@ -217,8 +217,8 @@ src/
     server.rs          - axum router; Host allowlist, Origin check and session token on API
                          and WebSocket routes; CSP + nosniff on every response; port
                          fallback up to +20 (bind_free); graceful shutdown with a 5 s
-                         grace period for open connections; Ctrl+C, SIGTERM and, on
-                         Windows, closing the console window shut down in order
+                         grace period for open connections; Ctrl+C, SIGTERM, SIGHUP and,
+                         on Windows, closing the console window shut down in order
     handlers.rs        - HTTP handler functions
     state.rs           - AppState (shared config, progress, plan, control channels,
                          instance registry entry, log ring buffer)

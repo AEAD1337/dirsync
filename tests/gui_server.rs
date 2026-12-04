@@ -316,3 +316,23 @@ async fn an_idle_server_shuts_down_at_once() {
         "an idle server must not wait for the grace period"
     );
 }
+
+/// Closing the terminal that runs `dirsync --gui` (or losing the SSH session)
+/// sends SIGHUP: it must start the orderly shutdown like Ctrl+C and SIGTERM
+/// do, instead of killing the process mid-run.
+#[cfg(unix)]
+#[tokio::test]
+async fn sighup_starts_the_orderly_shutdown() {
+    let waiting = tokio::spawn(dirsync::gui::server::shutdown_signal());
+    // Let the handlers register first: without one, SIGHUP would end the
+    // whole test process.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let sent = std::process::Command::new("kill")
+        .args(["-HUP", &std::process::id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+
+    let done = tokio::time::timeout(std::time::Duration::from_secs(5), waiting).await;
+    assert!(done.is_ok(), "SIGHUP did not end shutdown_signal");
+}

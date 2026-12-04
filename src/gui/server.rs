@@ -173,11 +173,22 @@ fn record_log(state: &AppState, entry: crate::progress::LogEntry) {
     crate::gui::ws::push_log_entry(&mut buf, entry);
 }
 
+/// One line to the console, ignoring a failed write: after SIGHUP the
+/// terminal is gone, and `println!` would panic on the error mid-shutdown.
+fn console_line(to_stderr: bool, line: std::fmt::Arguments) {
+    use std::io::Write;
+    let _ = if to_stderr {
+        writeln!(std::io::stderr(), "{line}")
+    } else {
+        writeln!(std::io::stdout(), "{line}")
+    };
+}
+
 /// Record that the log consumer fell `missed` events behind the broadcast
 /// channel, so the buffered log shows the gap instead of hiding it.
 pub fn record_lag(state: &AppState, missed: u64) {
     let entry = crate::gui::ws::lag_notice(missed, state.progress.current_run());
-    eprintln!("[WARN ] {}", entry.message);
+    console_line(true, format_args!("[WARN ] {}", entry.message));
     record_log(state, entry);
 }
 
@@ -264,11 +275,8 @@ pub async fn start(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
                                 crate::progress::LogLevel::Warning => "WARN ",
                                 crate::progress::LogLevel::Error   => "ERROR",
                             };
-                            if matches!(entry.level, crate::progress::LogLevel::Error) {
-                                eprintln!("[{prefix}] {}", entry.message);
-                            } else {
-                                println!("[{prefix}] {}", entry.message);
-                            }
+                            let to_stderr = matches!(entry.level, crate::progress::LogLevel::Error);
+                            console_line(to_stderr, format_args!("[{prefix}] {}", entry.message));
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(missed)) => {
                             record_lag(&log_state, missed);
@@ -321,32 +329,44 @@ pub async fn serve_until_shutdown(
             let _ = grace_rx.wait_for(|down| *down).await;
             tokio::time::sleep(grace).await;
         } => {
-            eprintln!(
-                "[WARN ] connections still open {} s after shutdown: closing them",
-                grace.as_secs()
+            console_line(
+                true,
+                format_args!(
+                    "[WARN ] connections still open {} s after shutdown: closing them",
+                    grace.as_secs()
+                ),
             );
             Ok(())
         }
     }
 }
 
-/// Resolves when SIGINT (Ctrl+C) or SIGTERM is received, or, on Windows,
-/// when the console window is closed.
-async fn shutdown_signal() {
+/// Resolves when SIGINT (Ctrl+C), SIGTERM or SIGHUP is received, or, on
+/// Windows, when the console window is closed.
+pub async fn shutdown_signal() {
     let ctrl_c = async {
         tokio::signal::ctrl_c().await.ok();
     };
 
+    // SIGHUP: the terminal running `dirsync --gui` was closed, or its SSH
+    // session dropped. Its default action killed the process mid-run,
+    // skipping the orderly cancel, like a closed console window on Windows.
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        let mut sigterm = signal(SignalKind::terminate()).unwrap_or_else(|_| {
-            // If we can't register SIGTERM, just use a future that never resolves.
-            signal(SignalKind::hangup()).expect("failed to install signal handler")
-        });
+        // A signal that cannot be registered simply never fires.
+        async fn received(kind: SignalKind) {
+            match signal(kind) {
+                Ok(mut stream) => {
+                    stream.recv().await;
+                }
+                Err(_) => std::future::pending::<()>().await,
+            }
+        }
         tokio::select! {
             _ = ctrl_c => {}
-            _ = sigterm.recv() => {}
+            _ = received(SignalKind::terminate()) => {}
+            _ = received(SignalKind::hangup()) => {}
         }
     }
 
