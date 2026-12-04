@@ -666,7 +666,7 @@ pub async fn post_browse(
 fn browse_blocking(body: BrowseRequest) -> Result<BrowseResponse, (StatusCode, String)> {
     let dir = if body.path.as_os_str().is_empty() {
         // Default to home dir or root
-        dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
+        std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"))
     } else {
         body.path
     };
@@ -684,7 +684,7 @@ fn browse_blocking(body: BrowseRequest) -> Result<BrowseResponse, (StatusCode, S
                     }
                     _ => {
                         // Last resort: home dir
-                        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+                        let home = std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"));
                         let rd = std::fs::read_dir(&home)
                             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
                         break (home, rd);

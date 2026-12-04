@@ -7,7 +7,55 @@
 //! nested inside SRC (each run copies the previous run's output one level
 //! deeper, without bound). The guards now live here and are called by both.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+/// The per-user config directory, as the `dirs` crate's `config_dir` gave
+/// it: Windows `{FOLDERID_RoamingAppData}` (`%APPDATA%`), macOS
+/// `~/Library/Application Support`, elsewhere `$XDG_CONFIG_HOME` when it is
+/// absolute, else `~/.config`. Done here rather than through `dirs`, whose
+/// open-ended `windows-sys` requirement pulled a second major of it into the
+/// Windows build.
+pub fn user_config_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        roaming_app_data()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::home_dir().map(|h| h.join("Library").join("Application Support"))
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        xdg_config_dir(std::env::var_os("XDG_CONFIG_HOME"), std::env::home_dir())
+    }
+}
+
+/// `$XDG_CONFIG_HOME` when it is an absolute path (the XDG spec says a
+/// relative one is invalid and must be ignored), else `<home>/.config`.
+pub fn xdg_config_dir(xdg: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    xdg.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|h| h.join(".config")))
+}
+
+#[cfg(windows)]
+fn roaming_app_data() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+    };
+    // SAFETY: on success the shell hands over a NUL-terminated wide string
+    // that the caller owns; it is copied before CoTaskMemFree releases it.
+    // On failure nothing was allocated.
+    unsafe {
+        let raw = SHGetKnownFolderPath(&FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, None).ok()?;
+        let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+        CoTaskMemFree(Some(raw.0 as *const _));
+        Some(path)
+    }
+}
 
 /// Forward-slash string form of a path: the wire format the frontend
 /// consumes for every rel-path (tree keys, exclude matching, dir-size maps).

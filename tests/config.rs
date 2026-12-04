@@ -182,3 +182,18 @@ fn a_truncated_utf16_file_is_treated_as_broken() {
         bytes
     );
 }
+
+/// The backup of a broken config file keeps that file's own name: a
+/// `DIRSYNC_CONFIG=x.cfg` used to be backed up as `x.toml.bad`.
+#[test]
+fn a_broken_config_is_backed_up_under_its_own_name() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("portable.cfg");
+    std::fs::write(&path, b"this is = = not toml").unwrap();
+
+    let cfg = AppConfig::load_from(&path);
+
+    assert_eq!(cfg.exclude_patterns, AppConfig::default().exclude_patterns);
+    assert!(dir.path().join("portable.cfg.bad").exists());
+    assert!(!dir.path().join("portable.toml.bad").exists());
+}

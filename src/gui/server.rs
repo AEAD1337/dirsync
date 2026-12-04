@@ -113,6 +113,11 @@ fn content_security_policy(port: u16) -> String {
         "base-uri 'none'".to_owned(),
         "form-action 'none'".to_owned(),
         "frame-ancestors 'none'".to_owned(),
+        // Trusted Types: HTML sinks (innerHTML and the like) accept only
+        // values made by Svelte's template policy, so no file name can ever
+        // be parsed as markup. Browsers without Trusted Types ignore both.
+        "require-trusted-types-for 'script'".to_owned(),
+        "trusted-types svelte-trusted-html".to_owned(),
     ]
     .join("; ")
 }
@@ -277,20 +282,7 @@ pub async fn start(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
         }
     });
 
-    let mut shutdown_rx = state.shutdown_tx.subscribe();
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            // Wait until the watch channel flips to true.
-            loop {
-                if *shutdown_rx.borrow() {
-                    break;
-                }
-                if shutdown_rx.changed().await.is_err() {
-                    break;
-                }
-            }
-        })
-        .await?;
+    serve_until_shutdown(listener, app, state.shutdown_tx.subscribe(), SHUTDOWN_GRACE).await?;
 
     // request_shutdown set the cancel flag; give the executor the chance to
     // observe it and write its final status instead of dropping it mid-op.
@@ -301,7 +293,45 @@ pub async fn start(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Resolves when SIGINT (Ctrl+C) or SIGTERM is received.
+/// How long open connections may keep the server up after shutdown.
+const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Serve `app` until `shutdown` turns true, then let open connections finish
+/// for at most `grace`.
+///
+/// axum 0.8's graceful shutdown waits for every connection, and it sets no
+/// header-read timeout: a client that sends half a request, which any local
+/// process can, kept the server and its folder-registry claim alive forever.
+/// After `grace` the remaining connections are dropped with the server.
+pub async fn serve_until_shutdown(
+    listener: tokio::net::TcpListener,
+    app: Router,
+    shutdown: tokio::sync::watch::Receiver<bool>,
+    grace: std::time::Duration,
+) -> std::io::Result<()> {
+    let mut serve_rx = shutdown.clone();
+    let mut grace_rx = shutdown;
+    let serve = axum::serve(listener, app).with_graceful_shutdown(async move {
+        // Err: the sender is gone, which also means shut down.
+        let _ = serve_rx.wait_for(|down| *down).await;
+    });
+    tokio::select! {
+        result = serve => result,
+        _ = async {
+            let _ = grace_rx.wait_for(|down| *down).await;
+            tokio::time::sleep(grace).await;
+        } => {
+            eprintln!(
+                "[WARN ] connections still open {} s after shutdown: closing them",
+                grace.as_secs()
+            );
+            Ok(())
+        }
+    }
+}
+
+/// Resolves when SIGINT (Ctrl+C) or SIGTERM is received, or, on Windows,
+/// when the console window is closed.
 async fn shutdown_signal() {
     let ctrl_c = async {
         tokio::signal::ctrl_c().await.ok();
@@ -320,6 +350,26 @@ async fn shutdown_signal() {
         }
     }
 
-    #[cfg(not(unix))]
+    // dirsync is a console program, so the GUI always has a console window:
+    // closing it used to kill the process at once, skipping the orderly
+    // cancel. Windows grants a few seconds after CTRL_CLOSE_EVENT while the
+    // handler is registered, enough for request_shutdown and the executor.
+    #[cfg(windows)]
+    {
+        let ctrl_close = async {
+            match tokio::signal::windows::ctrl_close() {
+                Ok(mut close) => {
+                    close.recv().await;
+                }
+                Err(_) => std::future::pending::<()>().await,
+            }
+        };
+        tokio::select! {
+            _ = ctrl_c => {}
+            _ = ctrl_close => {}
+        }
+    }
+
+    #[cfg(not(any(unix, windows)))]
     ctrl_c.await;
 }

@@ -33,7 +33,8 @@ A preview is cancellable: its optional cancel channel is wrapped in a `CancelTok
 Before walking, `drive::probe(src, dst)` classifies both endpoints. The engine calls it itself unless the caller supplied a profile: the CLI probes up front so it can print the result before the walk starts, the GUI lets the engine do it. The detection is platform-specific:
 
 - **Windows**: opens a handle to the volume (`\\.\X:`) and issues `IOCTL_STORAGE_QUERY_PROPERTY` with `StorageDeviceTrimProperty`. `TrimEnabled = true` → SSD; anything else (no TRIM, failed query, UNC path) → HDD. This avoids the seek-penalty IOCTL that sysinfo uses, which misclassifies USB flash drives and virtual/encrypted volumes (VeraCrypt) as HDD.
-- **Linux / macOS**: queries sysinfo, which reads `/sys/block/*/queue/rotational` on Linux and IOKit on macOS. Unknown results default to SSD.
+- **Linux / macOS**: queries sysinfo for the media kind only (no `statvfs` of every mount), which reads `/sys/block/*/queue/rotational` on Linux and IOKit on macOS. Unknown results default to SSD.
+- **Timeout**: detection runs on a helper thread and is given up after 5 s (a network or FUSE mount that does not answer); both endpoints then count as HDD, so copies run serially.
 
 `probe` returns a `DriveProfile` (one flag per endpoint) together with a ready-made log line, which is logged (CLI: `println!`; GUI: `emit_log` and a `drive_mode` event). The flags are kept separate rather than collapsed into one boolean: `serial_copies()` is the only consumer that ORs them, because a copy touches both sides at once. Per-side work - walking, hashing - stays at its own drive's pace.
 
@@ -215,7 +216,9 @@ src/
     mod.rs             - declares the submodules, re-exports server::start
     server.rs          - axum router; Host allowlist, Origin check and session token on API
                          and WebSocket routes; CSP + nosniff on every response; port
-                         fallback up to +20 (bind_free); graceful shutdown
+                         fallback up to +20 (bind_free); graceful shutdown with a 5 s
+                         grace period for open connections; Ctrl+C, SIGTERM and, on
+                         Windows, closing the console window shut down in order
     handlers.rs        - HTTP handler functions
     state.rs           - AppState (shared config, progress, plan, control channels,
                          instance registry entry, log ring buffer)
@@ -224,4 +227,4 @@ src/
     assets.rs          - rust-embed static file serving
 ```
 
-Every GUI response, static assets, the fallback and 401/403 rejections included, carries `X-Content-Type-Options: nosniff` and this Content-Security-Policy: `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' ws://127.0.0.1:<port> ws://localhost:<port>; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+Every GUI response, static assets, the fallback and 401/403 rejections included, carries `X-Content-Type-Options: nosniff` and this Content-Security-Policy: `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' ws://127.0.0.1:<port> ws://localhost:<port>; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html`.

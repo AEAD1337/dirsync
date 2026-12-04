@@ -17,12 +17,11 @@ const COPY_BUF: usize = 256 * 1024;
 pub(crate) const TMP_SUFFIX: &str = ".__dirsync_tmp__";
 
 /// Stage path for a copy into `dst`: same directory, so the rename is always
-/// same-filesystem and therefore atomic.
-fn tmp_path_for(dst: &Path) -> PathBuf {
-    dst.with_file_name(format!(
-        "{}{TMP_SUFFIX}",
-        dst.file_name().unwrap_or_default().to_string_lossy()
-    ))
+/// same-filesystem and therefore atomic. Built from the raw name: a lossy
+/// UTF-8 conversion gave two names that differ only in invalid bytes one
+/// shared staging file, which parallel copy workers then fought over.
+pub(crate) fn tmp_path_for(dst: &Path) -> PathBuf {
+    dst.with_added_extension(&TMP_SUFFIX[1..])
 }
 
 /// Remove a symlink occupying a copy target so the staging rename can land.
@@ -96,8 +95,11 @@ fn clear_readonly(_path: &Path) -> std::io::Result<bool> {
 /// a readonly file and on one another program holds open with read-only
 /// sharing, where opening the file for writing, as the `filetime` crate
 /// does, fails with "Access is denied" or a sharing violation.
+///
+/// Never follows a symlink: a DST file swapped for a link after the preview
+/// gets the link's own time, not the time of whatever it points at.
 fn set_mtime(path: &Path, mtime: std::time::SystemTime) -> std::io::Result<()> {
-    fs::set_times(path, fs::FileTimes::new().set_modified(mtime))
+    fs::set_times_nofollow(path, fs::FileTimes::new().set_modified(mtime))
 }
 
 /// Stage a copy of `src` via `write` (which fills the staging path it is
@@ -863,8 +865,7 @@ async fn execute_op(
         }
         SyncOp::CaseRename { from, to, .. } => {
             if !dry_run {
-                let fname = from.file_name().unwrap_or_default().to_string_lossy();
-                let tmp = from.with_file_name(format!("{}.__dirsync_case__", fname));
+                let tmp = from.with_added_extension("__dirsync_case__");
                 fs::rename(&from, &tmp)?;
                 // Put it back under its old name when the second step fails:
                 // left at the staging name, the walk (which excludes that

@@ -44,7 +44,9 @@ fn usage_error(msg: impl std::fmt::Display) -> ! {
 async fn real_main() -> Result<i32> {
     // Handle `completions <SHELL>` before lexopt sees the args.
     {
-        let raw: Vec<String> = std::env::args().collect();
+        // args_os: std::env::args() panics on an argument that is not valid
+        // UTF-8, which a Unix path may legally be.
+        let raw: Vec<std::ffi::OsString> = std::env::args_os().collect();
         // A bare invocation is a request for orientation, not an error: print
         // the same text as `--help` and exit 0. Partially specified runs (a
         // flag but no SRC/DST) still fail below, because those are mistakes.
@@ -52,8 +54,8 @@ async fn real_main() -> Result<i32> {
             cli::print_help();
             return Ok(0);
         }
-        if raw.get(1).map(|s| s.as_str()) == Some("completions") {
-            let shell = raw.get(2).map(|s| s.as_str()).unwrap_or("");
+        if raw.get(1).and_then(|s| s.to_str()) == Some("completions") {
+            let shell = raw.get(2).and_then(|s| s.to_str()).unwrap_or("");
             completions::print(shell);
             return Ok(0);
         }

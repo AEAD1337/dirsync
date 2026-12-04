@@ -26,7 +26,6 @@ walkdir = "2"
 rayon = "1"
 wildmatch = "2"
 sha2 = "0.11"
-dirs = "7"
 # CLI
 lexopt = "0.3"
 indicatif = { version = "0.18", features = ["tokio"] }
@@ -60,6 +59,9 @@ windows = { version = "0.62", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Ioctl",
+    # paths::user_config_dir: the roaming AppData folder for config.toml.
+    "Win32_System_Com",
+    "Win32_UI_Shell",
 ] }
 
 [target.'cfg(not(windows))'.dependencies]

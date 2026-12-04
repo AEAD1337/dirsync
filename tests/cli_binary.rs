@@ -472,3 +472,28 @@ fn a_dry_run_of_an_empty_src_warns_and_succeeds() {
     );
     assert!(dst.path().join("keep.txt").exists());
 }
+
+/// A path that is not valid UTF-8 (legal on Unix) must reach the argument
+/// parser instead of panicking in `std::env::args()` (exit status 101).
+#[cfg(unix)]
+#[test]
+fn a_non_utf8_argument_does_not_panic() {
+    use std::os::unix::ffi::OsStrExt;
+    let src = TempDir::new().unwrap();
+    let dst = TempDir::new().unwrap();
+    let odd = src.path().join(std::ffi::OsStr::from_bytes(b"bad\xff"));
+    if fs::create_dir(&odd).is_err() {
+        eprintln!("skipped: filesystem refuses non-UTF-8 names");
+        return;
+    }
+    let isolated = TempDir::new().unwrap();
+    let out = Command::new(EXE)
+        .arg(&odd)
+        .arg(dst.path())
+        .arg("--dry-run")
+        .env("DIRSYNC_CONFIG", isolated.path().join("config.toml"))
+        .output()
+        .unwrap();
+
+    assert_ne!(out.status.code(), Some(101), "panicked: {}", stderr(&out));
+}

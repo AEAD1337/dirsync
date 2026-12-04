@@ -166,6 +166,26 @@ async fn the_page_runs_only_its_own_scripts() {
     assert_eq!(directive(&policy, "base-uri"), Some("'none'"), "{policy}");
 }
 
+/// Trusted Types: no string can reach an HTML sink (innerHTML and the like)
+/// except through Svelte's own template policy, so a file name can never be
+/// parsed as markup, even by a future rendering mistake.
+#[tokio::test]
+async fn html_sinks_accept_only_the_svelte_template_policy() {
+    let dir = TempDir::new().unwrap();
+    let req = get("/").body(Body::empty()).unwrap();
+    let policy = csp(app(&dir), req).await.unwrap();
+    assert_eq!(
+        directive(&policy, "require-trusted-types-for"),
+        Some("'script'"),
+        "{policy}"
+    );
+    assert_eq!(
+        directive(&policy, "trusted-types"),
+        Some("svelte-trusted-html"),
+        "{policy}"
+    );
+}
+
 #[tokio::test]
 async fn the_page_can_talk_only_to_its_own_server() {
     let dir = TempDir::new().unwrap();
@@ -245,5 +265,54 @@ async fn a_busy_port_falls_back_to_the_next_free_one() {
     assert!(
         got > port && got <= port.saturating_add(20),
         "{port} -> {got}"
+    );
+}
+
+/// A client that sends half a request must not keep the server alive after
+/// shutdown: axum waits for every connection and sets no header-read
+/// timeout, so the server, and its folder-registry claim, used to stay up
+/// forever.
+#[tokio::test]
+async fn a_half_sent_request_cannot_block_shutdown() {
+    use tokio::io::AsyncWriteExt;
+    let dir = TempDir::new().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    let grace = std::time::Duration::from_millis(300);
+    let server = tokio::spawn(dirsync::gui::server::serve_until_shutdown(
+        listener,
+        app(&dir),
+        rx,
+        grace,
+    ));
+
+    let mut stalled = tokio::net::TcpStream::connect(addr).await.unwrap();
+    stalled.write_all(b"GET / HT").await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    tx.send_replace(true);
+
+    let finished = tokio::time::timeout(grace * 10, server).await;
+    assert!(finished.is_ok(), "the server is still up after shutdown");
+    finished.unwrap().unwrap().unwrap();
+    drop(stalled);
+}
+
+#[tokio::test]
+async fn an_idle_server_shuts_down_at_once() {
+    let dir = TempDir::new().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    let server = tokio::spawn(dirsync::gui::server::serve_until_shutdown(
+        listener,
+        app(&dir),
+        rx,
+        std::time::Duration::from_secs(30),
+    ));
+    tx.send_replace(true);
+    let finished = tokio::time::timeout(std::time::Duration::from_secs(5), server).await;
+    assert!(
+        finished.is_ok(),
+        "an idle server must not wait for the grace period"
     );
 }

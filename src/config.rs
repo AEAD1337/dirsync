@@ -86,7 +86,7 @@ impl AppConfig {
         if let Some(p) = std::env::var_os("DIRSYNC_CONFIG").filter(|p| !p.is_empty()) {
             return Some(PathBuf::from(p));
         }
-        dirs::config_dir().map(|d| d.join("dirsync").join("config.toml"))
+        crate::paths::user_config_dir().map(|d| d.join("dirsync").join("config.toml"))
     }
 
     pub fn load() -> Self {
@@ -115,7 +115,7 @@ impl AppConfig {
             Ok(bytes) => match parse(&bytes) {
                 Ok(cfg) => cfg,
                 Err(e) => {
-                    let backup = path.with_extension("toml.bad");
+                    let backup = path.with_added_extension("bad");
                     let _ = std::fs::write(&backup, &bytes);
                     eprintln!(
                         "Warning: could not parse '{}' ({e}); using defaults. The original was saved as '{}'.",
@@ -166,7 +166,7 @@ impl AppConfig {
         // preview) sharing a name made the losing rename fail on Windows.
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let tmp = path.with_extension(format!("toml.{}.{seq}.tmp", std::process::id()));
+        let tmp = path.with_added_extension(format!("{}.{seq}.tmp", std::process::id()));
         let mut persisted = self.clone();
         persisted
             .exclude_patterns

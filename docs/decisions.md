@@ -179,6 +179,8 @@ The 1 MB threshold matches the partial-hashing threshold, which is a coincidence
 
 - **Linux / macOS**: uses sysinfo, which reads `/sys/block/*/queue/rotational` on Linux and IOKit on macOS. Both are accurate for physical drives without the USB/virtual-volume caveats that affect the Windows seek-penalty path.
 
+**Bounded:** detection runs on a helper thread and is given up after 5 s; both endpoints then count as HDD. On Linux only the media kind is refreshed: the full sysinfo refresh ran `statvfs` on every mounted filesystem, so one dead mount anywhere on the host hung every preview.
+
 **Default for unresolved:** On Windows, any query failure defaults to HDD (serial hashing on that endpoint, serial copies): the conservative safe choice when storage type is unknown. On Linux/macOS, sysinfo unknowns default to SSD (parallel I/O), which is appropriate since the rotational-flag path is accurate for physical drives and unknown results are rare.
 
 **Trade-off:** USB flash drives without TRIM support would be classified as HDD on Windows, which is suboptimal (serial I/O is safe but slower). In practice, TRIM is supported on virtually all USB flash drives made after ~2015.
@@ -341,13 +343,17 @@ The four file writes are guarded with a content comparison and only write when t
 
 **Who may talk to it:** only the tab opened with the per-launch session token. `Host` and `Origin` checks stop DNS rebinding and browser CSRF, but any local process can send correct headers, and loopback is shared by every user of the machine (all Linux users, every Windows RDP or fast-user-switching session). Without the token another user could point this server, which runs as you, at your files and mirror-delete them. The token travels in the URL fragment, which browsers never send in a request line or a Referer.
 
-**How it ends:** every shutdown trigger (last client gone, SIGINT/SIGTERM, Close) goes through `AppState::request_shutdown`, which sets the cancel flag before flipping the server's shutdown watch, and `server::start` awaits the executor task after `serve` returns. The in-flight chunked copy therefore stops at its next 256 KB chunk and the executor writes `Cancelled`, instead of the runtime drop waiting for the whole file and then discarding the rest of the plan with no final status.
+**How it ends:** every shutdown trigger (last client gone, SIGINT/SIGTERM, on Windows closing the console window, Close) goes through `AppState::request_shutdown`, which sets the cancel flag before flipping the server's shutdown watch, and `server::start` awaits the executor task after `serve` returns. The in-flight chunked copy therefore stops at its next 256 KB chunk and the executor writes `Cancelled`, instead of the runtime drop waiting for the whole file and then discarding the rest of the plan with no final status.
+
+**Bounded:** axum waits for every open connection before `serve` returns and sets no header-read timeout, so a client that sent half a request (any local process can) kept the process, and its folder-registry claim, alive forever. Open connections now get 5 s after shutdown; then they are dropped with the server.
 
 ---
 
 ## The GUI page runs only its own scripts
 
-**Decision:** Every response carries a Content-Security-Policy (`default-src 'none'`, `script-src 'self'`, `connect-src` limited to this instance's own HTTP and WebSocket origin, `frame-ancestors 'none'`, no `<base>`, no form targets) and `X-Content-Type-Options: nosniff`. Styles keep `'unsafe-inline'`.
+**Decision:** Every response carries a Content-Security-Policy (`default-src 'none'`, `script-src 'self'`, `connect-src` limited to this instance's own HTTP and WebSocket origin, `frame-ancestors 'none'`, no `<base>`, no form targets, Trusted Types limited to Svelte's `svelte-trusted-html` template policy) and `X-Content-Type-Options: nosniff`. Styles keep `'unsafe-inline'`.
+
+**Why Trusted Types:** Svelte builds its compiled templates through that one policy, and the bundle has no other HTML sink. With `require-trusted-types-for 'script'` an `innerHTML` assignment from anything else throws, so a file name can never be parsed as markup, even by a future `{@html}` or rendering mistake. Browsers without Trusted Types ignore the two directives.
 
 **Why:** the session token lives in the page (sessionStorage and a module variable), so any script that runs in the origin holds full control of a server that deletes files. File names from SRC and DST are rendered in that page; should a rendering flaw ever let one through as markup, the policy keeps it from running, and `connect-src` keeps a script that does run from sending the token or a listing elsewhere. The bundle has no inline script and no `eval`, so the policy costs nothing.
 

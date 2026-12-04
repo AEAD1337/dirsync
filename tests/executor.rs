@@ -1813,3 +1813,38 @@ async fn a_file_replacing_a_renamed_directory_lands_in_one_run() {
         b"same content"
     );
 }
+
+/// A TouchMtime whose DST was swapped for a symlink after the preview sets
+/// the link's own time, never the time of the file it points at.
+#[cfg(unix)]
+#[tokio::test]
+async fn touch_mtime_does_not_follow_a_symlink_at_dst() {
+    let src = TempDir::new().unwrap();
+    let dst = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let src_file = src.path().join("f.txt");
+    fs::write(&src_file, b"x").unwrap();
+    common::set_file_mtime(
+        &src_file,
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000),
+    )
+    .unwrap();
+    let victim = outside.path().join("victim.txt");
+    fs::write(&victim, b"keep").unwrap();
+    let before = fs::metadata(&victim).unwrap().modified().unwrap();
+    let link = dst.path().join("f.txt");
+    if !common::symlink_file_or_unprivileged(&victim, &link) {
+        return;
+    }
+
+    let plan = bare_plan(
+        dst.path().to_path_buf(),
+        vec![SyncOp::TouchMtime {
+            src: src_file,
+            dst: link,
+        }],
+    );
+    run_plan(plan, false).await;
+
+    assert_eq!(fs::metadata(&victim).unwrap().modified().unwrap(), before);
+}

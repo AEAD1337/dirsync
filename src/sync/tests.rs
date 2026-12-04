@@ -1571,3 +1571,19 @@ fn a_committed_copy_carries_the_mtime_the_source_had_before_the_copy() {
     assert_eq!(fs::read(&d).unwrap(), b"payload");
     assert_eq!(fs::metadata(&d).unwrap().modified().unwrap(), before);
 }
+
+/// Two names that differ only in bytes that are not valid UTF-8 must get
+/// different staging files: a lossy conversion mapped both to one name,
+/// which parallel copy workers then shared.
+#[cfg(unix)]
+#[test]
+fn staging_names_keep_non_utf8_bytes() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = Path::new("/dst");
+    let a = dir.join(std::ffi::OsStr::from_bytes(b"a\xff"));
+    let b = dir.join(std::ffi::OsStr::from_bytes(b"a\xfe"));
+    let ta = super::executor::tmp_path_for(&a);
+    let tb = super::executor::tmp_path_for(&b);
+    assert_ne!(ta, tb);
+    assert_eq!(ta.file_name().unwrap().as_bytes(), b"a\xff.__dirsync_tmp__");
+}

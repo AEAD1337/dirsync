@@ -48,17 +48,53 @@ impl DriveProfile {
     }
 }
 
+/// How long drive detection may take before the run goes ahead without it.
+const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Run `f` on a helper thread and give up on it after `timeout`.
+///
+/// A filesystem call that never returns (a dead network or FUSE mount) cannot
+/// be cancelled: the helper thread stays blocked in it, but the caller moves
+/// on. `None` also when the thread cannot be started.
+pub fn with_timeout<T: Send + 'static>(
+    timeout: std::time::Duration,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("drive-probe".into())
+        .spawn(move || {
+            let _ = tx.send(f());
+        })
+        .ok()?;
+    rx.recv_timeout(timeout).ok()
+}
+
 /// Detect the drive kind of both endpoints. Returns the profile plus a log
 /// line describing what it means for this run.
 ///
 /// On Windows, any failed TRIM query (UNC path, access denied, unsupported
 /// IOCTL) defaults to HDD. On other platforms, unknown types default to SSD.
+/// Detection that does not finish within `PROBE_TIMEOUT` (a mount that does
+/// not answer) counts as HDD on both sides: serial copies are the safe guess.
 pub fn probe(src: &Path, dst: &Path) -> (DriveProfile, String) {
     // Callers pass the paths the user typed (the engine keeps those for its
     // messages). A relative path has no drive letter and no mount point, so
     // resolve first: without this `dirsync . E:\backup` classified `.` as HDD.
-    let src_kind = detect(&crate::paths::canonicalize_or_partial(src));
-    let dst_kind = detect(&crate::paths::canonicalize_or_partial(dst));
+    let (src, dst) = (src.to_path_buf(), dst.to_path_buf());
+    let detected = with_timeout(PROBE_TIMEOUT, move || {
+        (
+            detect(&crate::paths::canonicalize_or_partial(&src)),
+            detect(&crate::paths::canonicalize_or_partial(&dst)),
+        )
+    });
+    let Some((src_kind, dst_kind)) = detected else {
+        let msg = format!(
+            "Drive detection: no answer within {} s (a mount did not respond) \u{2192} serial copies",
+            PROBE_TIMEOUT.as_secs()
+        );
+        return (DriveProfile::all_hdd(true), msg);
+    };
     let profile = DriveProfile {
         src_hdd: src_kind == DriveKind::Hdd,
         dst_hdd: dst_kind == DriveKind::Hdd,
@@ -187,8 +223,12 @@ fn trim_support(drive: char) -> Option<bool> {
 
 #[cfg(not(windows))]
 fn detect(path: &Path) -> DriveKind {
-    use sysinfo::{DiskKind, Disks};
-    let Ok(disks) = Disks::new_with_refreshed_list() else {
+    use sysinfo::{DiskKind, DiskRefreshKind, Disks};
+    // Only the media kind: the full refresh also ran statvfs on every mounted
+    // filesystem, so one dead mount anywhere on the host hung the probe.
+    let Ok(disks) =
+        Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_kind())
+    else {
         return DriveKind::Unknown;
     };
     let best = disks

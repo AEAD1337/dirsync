@@ -11,7 +11,7 @@ Static assets (the page itself) need no token: the page has to load before it ca
 Every response carries `Content-Security-Policy` and `X-Content-Type-Options: nosniff`, the static assets, the SPA fallback and the `401`/`403`/`404` rejections included. The policy is:
 
 ```
-default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' ws://127.0.0.1:<port> ws://localhost:<port>; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' ws://127.0.0.1:<port> ws://localhost:<port>; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html
 ```
 
 A page served here can fetch only from its own origin and open only this instance's WebSocket. Scripts must be the bundle's own files (no inline script, no `eval`), images must come from the same origin (no `data:` URIs), inline styles are allowed, anything the policy does not name (fonts, media, workers) falls back to `'none'`, and no other page may frame it.
