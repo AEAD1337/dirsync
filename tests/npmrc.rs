@@ -30,3 +30,33 @@ fn package_install_scripts_never_run() {
 fn only_week_old_versions_are_resolved() {
     assert_eq!(setting(&npmrc(), "min-release-age").as_deref(), Some("7"));
 }
+
+/// The settings the file may hold. Anything else is refused rather than
+/// reviewed: `registry=` (or a scoped `@x:registry=`) moves every download to
+/// another host, because npm swaps registry.npmjs.org in the lockfile's
+/// `resolved` URLs for the configured registry. A lockfile that passes
+/// `tests/lockfile_sources.rs` would then still fetch from there.
+const ALLOWED: &[&str] = &["ignore-scripts", "min-release-age"];
+
+#[test]
+fn nothing_but_the_policy_settings_each_set_once() {
+    let mut seen = Vec::new();
+    for line in npmrc().lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        // A line without `=` sets its key to true. Matched exactly, so a
+        // quoted key, an `_` spelling, a `key[]` array or a `[section]`
+        // header is refused too.
+        let key = line.split_once('=').map_or(line, |(k, _)| k).trim();
+        assert!(
+            ALLOWED.contains(&key),
+            "frontend/.npmrc: unexpected setting {line:?}"
+        );
+        // npm reads the file top to bottom and the last value wins, so a
+        // second `ignore-scripts=false` would undo the first while the tests
+        // above, which read the first, still pass.
+        assert!(!seen.contains(&key), "frontend/.npmrc: {key} is set twice");
+        seen.push(key);
+    }
+}

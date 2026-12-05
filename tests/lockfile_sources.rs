@@ -4,6 +4,9 @@
 //! judges registry versions. A lockfile edit that points a package at a git
 //! repository, another registry or another package's tarball would slip past
 //! it, and `cargo --locked` and `npm ci` install whatever the lockfile says.
+//! A `.cargo/config.toml` (or a `registry=` line in `frontend/.npmrc`, see
+//! `tests/npmrc.rs`) redirects the same downloads with the lockfile left as
+//! it is, so the repository carries neither.
 //! This runs with every `cargo test`, locally and on every pull request.
 
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
@@ -12,6 +15,24 @@ const NPM_REGISTRY: &str = "https://registry.npmjs.org/";
 fn read(path: &str) -> String {
     let full = format!("{}/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
+}
+
+#[test]
+fn no_cargo_config_in_the_repository() {
+    // It would apply to every cargo run in the checkout. `[source.crates-io]
+    // replace-with` fetches crates from another registry while Cargo.lock
+    // keeps naming crates.io, which the test below cannot see, and
+    // `build.rustc-wrapper`, `target.*.runner` and `target.*.linker` run a
+    // program of the file's choosing. Personal settings belong in
+    // $CARGO_HOME/config.toml.
+    for name in [".cargo/config.toml", ".cargo/config"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+        assert!(
+            !path.exists(),
+            "{} overrides how cargo fetches and builds: move it to $CARGO_HOME",
+            path.display()
+        );
+    }
 }
 
 #[test]

@@ -363,11 +363,21 @@ The four file writes are guarded with a content comparison and only write when t
 
 ## npm never runs package install scripts
 
-**Decision:** `frontend/.npmrc` sets `ignore-scripts=true`; `tests/npmrc.rs` fails if it goes missing.
+**Decision:** `frontend/.npmrc` sets `ignore-scripts=true`; `tests/npmrc.rs` fails if it goes missing, if it is set a second time (npm keeps the last value), or if the file holds any setting besides it and `min-release-age`.
 
 **Why:** `npm ci` runs on the maintainer's machine and in CI. An install script of a compromised package would run there with access to the source, the build and the credentials around them. The lockfile's only install script belongs to `fsevents` (optional, macOS-only), which ships a prebuilt binary. Explicit `npm run <script>` calls still run; only lifecycle scripts are skipped.
 
 **And npm stays out of the binary jobs:** in the release workflow, a `frontend` job runs `npm ci`, the license generation, Vite and `svelte-check`, and uploads only `frontend/dist`. The jobs that compile, test and upload the binaries download that bundle and set `SKIP_FRONTEND_BUILD`, so no npm package code (install script, Vite plugin, build tool) executes where the binaries are built. A compromised build tool can still alter the GUI bundle it produces, but not the Rust build or the other artifacts.
+
+---
+
+## Locked packages come from their public registries, as themselves
+
+**Decision:** `tests/lockfile_sources.rs` fails unless every crate in `Cargo.lock` comes from crates.io with a checksum, and every npm package in `frontend/package-lock.json` resolves to the registry.npmjs.org tarball of its own name and version with a sha512 integrity. The repository carries no `.cargo/config.toml`, and `frontend/.npmrc` no `registry=` line.
+
+**Why:** reviewers skim lockfile diffs, and `cargo --locked` and `npm ci` install whatever the lockfile says. A pull request could point a package at a git repository, another host or another package's tarball, and the 7-day cooldown, which judges registry versions only, would never see it. Cargo source replacement and npm's registry setting do the same without touching the lockfile, which is why those two files are covered as well.
+
+**Not checked here:** a changed checksum or integrity for a version that stays the same. Fetched from the real registry, the tarball no longer matches and Cargo and npm both refuse it, so it only becomes an attack together with one of the redirects above. The test is code in the pull request too: it turns a redirect into a visible test edit in the diff, it cannot make one impossible.
 
 ---
 
