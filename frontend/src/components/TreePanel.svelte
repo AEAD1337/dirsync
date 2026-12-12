@@ -197,7 +197,6 @@
   >
     {#if scanning}
       <div class="scan-row pulse">
-        <span class="scan-spinner">⟳</span>
         {#if scanCount !== null}
           <span>Scanned {fmtCount(scanCount)} file{scanCount === 1 ? '' : 's'}</span>
         {:else if scanDetail}
@@ -333,10 +332,6 @@
     font-size: 12px;
     font-family: var(--font-sans);
   }
-  .scan-spinner {
-    display: inline-block;
-    animation: spin 1s linear infinite;
-  }
   .scan-path {
     font-family: var(--font-mono);
     font-size: 11px;
@@ -345,7 +340,6 @@
     text-overflow: ellipsis;
     min-width: 0;
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
 
   .pulse { animation: pulse 1.5s ease-in-out infinite; }
   @keyframes pulse {

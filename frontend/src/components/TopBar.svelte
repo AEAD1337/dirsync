@@ -483,10 +483,10 @@
   <!-- Line 3: actions -->
   <div class="row row-3">
     <button type="button"class="action-btn primary" disabled={!canPreview} onclick={onpreview}>
-      {#if isPreviewing}<span class="btn-spinner">⟳</span> Scanning…{:else}Preview{/if}
+      {isPreviewing ? 'Scanning…' : 'Preview'}
     </button>
     <button type="button" class="action-btn success" disabled={!canRun} onclick={onrun}>
-      {#if isRunning && status !== 'running'}<span class="btn-spinner">⟳</span> Running…{:else}Run{/if}
+      {isRunning && status !== 'running' ? 'Running…' : 'Run'}
     </button>
     <button type="button" class="action-btn warn" disabled={!canPause || pauseInFlight || pausing} onclick={togglePause}>
       {isPaused ? 'Resume' : pausing ? 'Pausing…' : 'Pause'}
@@ -789,11 +789,6 @@
     color: var(--text);
     transition: opacity 0.1s;
   }
-  .btn-spinner {
-    display: inline-block;
-    animation: spin 1s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
   .action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
   .action-btn:not(:disabled):hover { opacity: 0.8; }
   .action-btn.primary { background: var(--accent-blue); color: #fff; border-color: var(--accent-blue); }
