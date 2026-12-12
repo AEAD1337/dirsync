@@ -506,14 +506,7 @@
         ? 'Following the directory being synced: click to stop'
         : 'Scroll to the directory being synced during a run'}
       onclick={toggleFollow}
-    >
-      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="8" r="4.5" />
-        <circle class="dot" cx="8" cy="8" r="1.5" />
-        <path d="M8 1v2 M8 13v2 M1 8h2 M13 8h2" />
-      </svg>
-      Follow
-    </button>
+    >Follow</button>
     <span class="drive" title={driveTitle[driveMode]}>
       <span class="drive-label">Drive</span>
       <span class="drive-badge drive-badge-{driveMode}">{driveMode.toUpperCase()}</span>
@@ -643,7 +636,6 @@
     margin-left: auto;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
     height: 24px;
     padding: 0 9px;
     background: none;
@@ -656,7 +648,6 @@
   }
   .follow-toggle:hover { background: var(--hover); }
   .follow-toggle[aria-pressed='true'] { color: var(--accent-green); border-color: var(--accent-green); }
-  .follow-toggle .icon { width: 14px; height: 14px; }
   .drive {
     margin-left: 10px;
     display: flex;
