@@ -906,15 +906,20 @@
     --input-bg: #fff;
     --btn-bg: #f3f4f6;
     --error-bg: #fff5f5;
-    --label-on-bar: rgba(0,0,0,0.75);
 
     --accent-blue:   #2563eb;
     --accent-green:  #16a34a;
     --accent-red:    #dc2626;
     --accent-yellow: #f59e0b;
 
-    --progress-blue:  #60a5fa;
-    --progress-green: #22c55e;
+    /* Progress bars: each fill sits at 3.4:1 or more on its track, and the
+       label at 5:1 or more on both, in both themes. The label switches colour
+       where the fill edge crosses it (see ProgressBar.svelte). */
+    --progress-track: #d1d5db;
+    --progress-blue:  #2563eb;
+    --progress-green: #15803d;
+    --label-on-fill:  #fff;
+    --label-on-track: #111;
   }
 
   :global(.dark) {
@@ -935,10 +940,12 @@
     --input-bg: #1a1a1a;
     --btn-bg: #333;
     --error-bg: #2d1616;
-    --label-on-bar: rgba(255,255,255,0.85);
 
-    --progress-blue:  #1d4ed8;
-    --progress-green: #166534;
+    --progress-track: #3a3a3a;
+    --progress-blue:  #60a5fa;
+    --progress-green: #22c55e;
+    --label-on-fill:  #111;
+    --label-on-track: #e8e8e8;
   }
 
   :global(body) {
