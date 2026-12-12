@@ -133,6 +133,36 @@ export function buildDisplayRows(
 }
 
 /**
+ * The directories to collapse so the tree shows `levels` folder levels: every
+ * directory at depth `levels - 1` or deeper (a top-level folder is depth 0).
+ * Collapsing the deeper ones too means a folder opened by hand shows its own
+ * subfolders still closed. 0 collapses nothing.
+ *
+ * The paths match {@link DisplayRow}'s `path`. Ops are sorted by key, so the
+ * many files of one folder arrive together and only the first one does any
+ * work.
+ */
+export function collapsedBeyond(ops: PlanOp[], levels: number): Set<string> {
+  const collapsed = new Set<string>();
+  if (levels <= 0) return collapsed;
+  let lastParent: string | null = null;
+  for (const op of ops) {
+    const cut = op.key.lastIndexOf('\x00');
+    if (cut <= 0) continue; // directly in the root: no folder above it
+    const parentKey = op.key.slice(0, cut);
+    if (parentKey === lastParent) continue;
+    lastParent = parentKey;
+    const parts = parentKey.split('\x00').filter(Boolean);
+    let dir = '';
+    for (let i = 0; i < parts.length; i++) {
+      dir = i === 0 ? parts[0] : dir + '/' + parts[i];
+      if (i >= levels - 1) collapsed.add(dir);
+    }
+  }
+  return collapsed;
+}
+
+/**
  * Index of the merged row that shows directory `dir` in either panel: its own
  * row, or the nearest ancestor's when a collapsed ancestor hides it. -1 when
  * no row shows any of them.

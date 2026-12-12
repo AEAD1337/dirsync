@@ -8,6 +8,8 @@ export interface AppConfig {
   theme: Theme;
   /** Scroll the tree panels to the directory being synced during a run. */
   follow_active: boolean;
+  /** Folder levels the tree shows after a preview; deeper ones start collapsed. 0 shows all. */
+  tree_levels: number;
 }
 
 // The user-editable part of AppConfig. last_src/last_dst are recorded by the
@@ -18,6 +20,7 @@ export interface ConfigPatch {
   exclude_patterns?: string[];
   theme?: Theme;
   follow_active?: boolean;
+  tree_levels?: number;
 }
 
 export type SyncStatus =

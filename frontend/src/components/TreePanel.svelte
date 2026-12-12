@@ -8,6 +8,7 @@
     side = 'src',
     title = '',
     dirSizes = {},
+    dirCounts = {},
     headerStats = null,
     scanning = false,
     scanCount = null,
@@ -28,6 +29,7 @@
     side?: 'src' | 'dst';
     title?: string;
     dirSizes?: Record<string, number>;
+    dirCounts?: Record<string, number>;
     headerStats?: { ops: number; bytes: number; approx?: boolean } | null;
     scanning?: boolean;
     scanCount?: number | null;
@@ -153,6 +155,17 @@
     return lines.join('\n');
   }
 
+  // A directory row's summary: how many of this panel's ops lie below it and
+  // the bytes they move, either part left out when zero.
+  function dirStats(path: string): string {
+    const parts: string[] = [];
+    const count = dirCounts[path];
+    if (count) parts.push(`${fmtCount(count)} ${count === 1 ? 'op' : 'ops'}`);
+    const bytes = dirSizes[path];
+    if (bytes) parts.push(formatBytes(bytes));
+    return parts.join(' · ');
+  }
+
   // Directory rows have no op to describe; the hint makes the right-click
   // menu discoverable. Only the SRC side offers Skip (see ContextMenu).
   const dirTooltipHint = $derived(side === 'src'
@@ -242,8 +255,8 @@
             >
               <span class="dir-chevron" class:collapsed={$collapsedDirs.has(row.path)}>▾</span>
               <span class="dir-name">{row.name}/</span>
-              {#if dirSizes[row.path]}
-                <span class="dir-size">{formatBytes(dirSizes[row.path])}</span>
+              {#if dirCounts[row.path] || dirSizes[row.path]}
+                <span class="dir-size">{dirStats(row.path)}</span>
               {/if}
             </div>
           {:else}

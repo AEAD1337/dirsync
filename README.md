@@ -187,6 +187,7 @@ default location (portable installs, test isolation).
 port = 7373
 theme = "light"           # "light" (default) | "dark" | "system"
 follow_active = true      # GUI: scroll to the directory being synced
+tree_levels = 0           # GUI: folder levels shown after a preview, 0 = all
 exclude_patterns = []
 last_src = "/path/to/src"
 last_dst = "/path/to/dst"

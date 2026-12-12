@@ -35,6 +35,9 @@ pub struct AppConfig {
     /// GUI: scroll the tree panels to the directory being synced while a run
     /// executes. On unless switched off.
     pub follow_active: bool,
+    /// GUI: how many folder levels the tree panels show after a preview;
+    /// deeper folders start collapsed. 0 shows every level.
+    pub tree_levels: u8,
     /// Where this config was loaded from and where `save` writes it back.
     /// `None` means the platform default (`config_path`). Not part of the
     /// file or the wire format: `--config` chooses it, nothing else may.
@@ -56,6 +59,7 @@ impl Default for AppConfig {
             last_dst: None,
             theme: Theme::default(),
             follow_active: true,
+            tree_levels: 0,
             path: None,
             session_excludes: Vec::new(),
         }

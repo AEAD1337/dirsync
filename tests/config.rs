@@ -36,6 +36,29 @@ fn follow_active_defaults_to_on_for_a_file_that_predates_it() {
 }
 
 #[test]
+fn tree_levels_defaults_to_all_open_for_a_file_that_predates_it() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "theme = \"dark\"\n").unwrap();
+
+    assert_eq!(AppConfig::default().tree_levels, 0);
+    assert_eq!(AppConfig::load_from(&path).tree_levels, 0);
+}
+
+#[test]
+fn tree_levels_survives_a_save() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "tree_levels = 2\n").unwrap();
+
+    let cfg = AppConfig::load_from(&path);
+    assert_eq!(cfg.tree_levels, 2);
+    cfg.save().unwrap();
+
+    assert_eq!(AppConfig::load_from(&path).tree_levels, 2);
+}
+
+#[test]
 fn follow_active_off_survives_a_save() {
     let dir = tempfile::TempDir::new().unwrap();
     let path = dir.path().join("config.toml");

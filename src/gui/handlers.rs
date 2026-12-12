@@ -25,6 +25,7 @@ pub struct ConfigPatch {
     pub exclude_patterns: Option<Vec<String>>,
     pub theme: Option<crate::config::Theme>,
     pub follow_active: Option<bool>,
+    pub tree_levels: Option<u8>,
 }
 
 pub async fn put_config(
@@ -53,6 +54,9 @@ pub async fn put_config(
         }
         if let Some(follow) = patch.follow_active {
             cfg.follow_active = follow;
+        }
+        if let Some(levels) = patch.tree_levels {
+            cfg.tree_levels = levels;
         }
         cfg.save().map(|()| cfg.clone())
     })

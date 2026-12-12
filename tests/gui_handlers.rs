@@ -157,6 +157,33 @@ async fn put_config_switches_follow_active_and_leaves_it_alone_otherwise() {
 }
 
 #[tokio::test]
+async fn put_config_sets_tree_levels_and_leaves_it_alone_otherwise() {
+    let dir = TempDir::new().unwrap();
+    let state = state_with_config(&dir, AppConfig::default(), false);
+
+    let two = ConfigPatch {
+        tree_levels: Some(2),
+        ..ConfigPatch::default()
+    };
+    let Json(saved) = handlers::put_config(State(state.clone()), Json(two))
+        .await
+        .expect("patch should be accepted");
+    assert_eq!(saved.tree_levels, 2);
+    let on_disk = AppConfig::load_from(&dir.path().join("config.toml"));
+    assert_eq!(on_disk.tree_levels, 2);
+
+    // A patch that does not name it (the follow toggle's) keeps it.
+    let follow = ConfigPatch {
+        follow_active: Some(false),
+        ..ConfigPatch::default()
+    };
+    let Json(saved) = handlers::put_config(State(state), Json(follow))
+        .await
+        .expect("patch should be accepted");
+    assert_eq!(saved.tree_levels, 2);
+}
+
+#[tokio::test]
 async fn put_config_rejects_an_invalid_port() {
     let dir = TempDir::new().unwrap();
     let state = state_with_config(&dir, AppConfig::default(), false);

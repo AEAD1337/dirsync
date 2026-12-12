@@ -16,6 +16,7 @@
     onrun,
     onpause,
     oncancel,
+    onlevels,
     onshowAbout,
     onshowLicenses,
     onshowLog,
@@ -29,6 +30,8 @@
     /** Resolves to the pause state the server now holds, or null on failure. */
     onpause: () => Promise<boolean | null>;
     oncancel: () => void;
+    /** The Levels choice changed: re-collapse the tree to that depth. */
+    onlevels: (levels: number) => void;
     onshowAbout: () => void;
     onshowLicenses: () => void;
     onshowLog: () => void;
@@ -318,6 +321,25 @@
     }
   }
 
+  // Levels: how many folder levels the tree shows, 0 for all. Never locked:
+  // it only shapes the view, so it works mid-run too. A depth outside the
+  // list (hand-edited into the config) is offered as well, so the dropdown
+  // can show it.
+  const LEVEL_CHOICES = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const levelChoices = $derived(LEVEL_CHOICES.includes($config.tree_levels)
+    ? LEVEL_CHOICES
+    : [...LEVEL_CHOICES, $config.tree_levels]);
+
+  async function setLevels(tree_levels: number) {
+    config.update(c => ({ ...c, tree_levels }));
+    onlevels(tree_levels);
+    try {
+      config.set(await api.putConfig({ tree_levels }));
+    } catch (err) {
+      console.error('Could not save the levels setting:', err);
+    }
+  }
+
   function closeMenu() { menuOpen = false; }
 
   async function requestClose() {
@@ -533,8 +555,15 @@
         : 'Scroll to the directory being synced during a run'}
       onclick={toggleFollow}
     >Follow</button>
+    <label class="levels" title="How many folder levels the tree shows: deeper folders start collapsed">
+      <span class="levels-label">Levels</span>
+      <select class="levels-select" onchange={(e) => setLevels(Number(e.currentTarget.value))}>
+        {#each levelChoices as n (n)}
+          <option value={n} selected={n === $config.tree_levels}>{n === 0 ? 'All' : n}</option>
+        {/each}
+      </select>
+    </label>
     <span class="drive" title={driveTitle[driveMode]}>
-      <span class="drive-label">Drive</span>
       <span class="drive-badge drive-badge-{driveMode}">{driveMode.toUpperCase()}</span>
     </span>
   </div>
@@ -674,15 +703,31 @@
   }
   .follow-toggle:hover { background: var(--hover); }
   .follow-toggle[aria-pressed='true'] { color: var(--accent-green); border-color: var(--accent-green); }
+  .levels {
+    margin-left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .levels-select {
+    height: 24px;
+    padding: 0 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: inherit;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .levels-select:hover { background: var(--hover); }
   .drive {
     margin-left: 10px;
     display: flex;
     align-items: center;
-    gap: 6px;
-  }
-  .drive-label {
-    font-size: 11px;
-    color: var(--text-muted);
   }
   .drive-badge {
     font-size: 10px;

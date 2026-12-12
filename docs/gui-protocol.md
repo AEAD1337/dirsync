@@ -32,16 +32,17 @@ Returns the current `AppConfig`.
   "port": 7373,
   "theme": "light",
   "follow_active": true,
+  "tree_levels": 0,
   "exclude_patterns": [],
   "last_src": "/path/to/src/",
   "last_dst": "/path/to/dst/"
 }
 ```
 
-`theme` is one of `"light"` (the default), `"dark"`, `"system"` (follows the OS dark-mode setting live). `follow_active` (default `true`) makes the tree panels scroll to the directory being synced during a run; the GUI pauses that for a few seconds after the user scrolls or clicks in a panel. `last_src` / `last_dst` are `null` when not yet set. Patterns given with `-e` on the command line appear in `exclude_patterns` for the session but are never written to the file.
+`theme` is one of `"light"` (the default), `"dark"`, `"system"` (follows the OS dark-mode setting live). `follow_active` (default `true`) makes the tree panels scroll to the directory being synced during a run; the GUI pauses that for a few seconds after the user scrolls or clicks in a panel. `tree_levels` (default `0`, every level) is how many folder levels the tree panels show: each new plan, and every change of the setting (a run included), collapses every folder at that depth or deeper. `last_src` / `last_dst` are `null` when not yet set. Patterns given with `-e` on the command line appear in `exclude_patterns` for the session but are never written to the file.
 
 #### `PUT /api/v1/config`
-Partial update. Body: any subset of `port`, `exclude_patterns`, `theme`, `follow_active`; absent fields keep their current value. `last_src` / `last_dst` are not accepted: the server records them on every preview, and a whole-config PUT built from a stale client snapshot used to overwrite them. Returns the full merged config, `400` for a port below 1024 (one above 65535 is not a valid `u16` and gets `422`), or `500` if the file could not be written. After a `500` the in-memory config already holds the patch, so later requests and previews use it although the file does not.
+Partial update. Body: any subset of `port`, `exclude_patterns`, `theme`, `follow_active`, `tree_levels`; absent fields keep their current value. `last_src` / `last_dst` are not accepted: the server records them on every preview, and a whole-config PUT built from a stale client snapshot used to overwrite them. Returns the full merged config, `400` for a port below 1024 (one above 65535 is not a valid `u16` and gets `422`), or `500` if the file could not be written. After a `500` the in-memory config already holds the patch, so later requests and previews use it although the file does not.
 
 ---
 

@@ -15,7 +15,7 @@
     activeDirs, planMeta, pathSep, unauthorized, EMPTY_PLAN_META, fmtCount, formatBytes,
   } from './lib/store';
   import {
-    buildDisplayRows, mergeRows, sortOps, dirRowIndex, parentDir, ROW_HEIGHT, type OpVisibility, type PlanOp,
+    buildDisplayRows, mergeRows, sortOps, collapsedBeyond, dirRowIndex, parentDir, ROW_HEIGHT, type OpVisibility, type PlanOp,
   } from './lib/treeUtils';
   import {
     treeNav, resolveFocus, nearestRow, focusRefAt, NO_FOCUS, TREE_KEYS, type FocusRef, type Rows,
@@ -362,12 +362,22 @@
     // Sort once here so buildDisplayRows can do a single linear pass. The
     // path key orders a directory directly before its children, which is
     // what keeps the rows buildDisplayRows emits ascending for mergeRows.
-    ops.set(sortOps(plan.ops));
+    const sorted = sortOps(plan.ops);
+    ops.set(sorted);
+    // Every new plan opens at the depth chosen in the TopBar (tree_levels).
+    collapsedDirs.set(collapsedBeyond(sorted, get(config).tree_levels));
     completed = new Set();
     pendingCompleted = new Set();
     hiddenOps = Math.max(0, plan.total_ops - plan.ops.length);
     srcEmpty = plan.src_empty;
     planMeta.set({ totalOps: plan.total_ops, totalBytes: plan.total_bytes });
+  }
+
+  // The TopBar's Levels changed, which may happen at any time, a run
+  // included: re-collapse the plan on screen to the new depth. Folders opened
+  // or closed by hand are reset, as on a new plan.
+  function handleLevels(levels: number) {
+    collapsedDirs.set(collapsedBeyond(get(ops), levels));
   }
 
   // End-of-run bookkeeping, for 'done' and 'cancelled' alike. The server
@@ -727,25 +737,35 @@
   $effect(() => reanchor('src', srcRows, srcFocus, focusedSrcIndex));
   $effect(() => reanchor('dst', dstRows, dstFocus, focusedDstIndex));
 
-  // Dir sizes = aggregate bytes of the given ops under each ancestor dir, so a
-  // parent directory shows only what will actually be transferred, not its
-  // full on-disk size (which may include untouched files already in sync).
-  function computeOpDirSizes(ops: PlanOp[]): Record<string, number> {
-    const sizes: Record<string, number> = {};
+  // Sum `weight` over the given ops under each ancestor dir. As dir sizes
+  // (weight = bytes) a parent directory shows only what will actually be
+  // transferred, not its full on-disk size (which may include untouched files
+  // already in sync); as dir counts (weight 1) it gives the number of changes
+  // below it, which a collapsed tree needs for an overview.
+  function computeOpDirTotals(ops: PlanOp[], weight: (op: PlanOp) => number): Record<string, number> {
+    const totals: Record<string, number> = {};
     for (const op of ops) {
       const parts = op.rel_path.split('/').filter(Boolean);
       for (let i = 1; i < parts.length; i++) {
         const dir = parts.slice(0, i).join('/');
-        sizes[dir] = (sizes[dir] ?? 0) + op.size;
+        totals[dir] = (totals[dir] ?? 0) + weight(op);
       }
     }
-    return sizes;
+    return totals;
   }
+  const opBytes = (op: PlanOp) => op.size;
+  const oneOp = () => 1;
 
   // SRC dir sizes: bytes of copy/overwrite/move/symlink ops (what's actually copied).
-  const srcDirSizes = $derived(computeOpDirSizes(srcKindOps));
+  const srcDirSizes = $derived(computeOpDirTotals(srcKindOps, opBytes));
   // DST dir sizes: bytes of copy+overwrite ops landing under each destination dir.
-  const dstDirSizes = $derived(computeOpDirSizes($ops.filter(op => op.kind === 'copy' || op.kind === 'overwrite')));
+  const dstDirSizes = $derived(computeOpDirTotals($ops.filter(op => op.kind === 'copy' || op.kind === 'overwrite'), opBytes));
+  // Dir counts, paired with the sizes above so "N ops · X" reads as one
+  // statement. SRC: the ops its panel lists (what X is the size of). DST:
+  // every op, since each one changes the destination; X is what of it is
+  // copied, and the deletes and moves are the rows its own panel lists.
+  const srcDirCounts = $derived(computeOpDirTotals(srcKindOps, oneOp));
+  const dstDirCounts = $derived(computeOpDirTotals($ops, oneOp));
 
   const currentStatus = $derived($progress.status);
 
@@ -785,6 +805,7 @@
     onrun={handleRun}
     onpause={handlePause}
     oncancel={handleCancel}
+    onlevels={handleLevels}
     onshowAbout={() => showAbout = true}
     onshowLicenses={() => showLicenses = true}
     onshowLog={() => showLog = true}
@@ -818,6 +839,7 @@
       side="src"
       title="Source"
       dirSizes={srcDirSizes}
+      dirCounts={srcDirCounts}
       scanning={$scanState.active}
       scanCount={$scanState.src}
       scanDetail={srcScanDetail}
@@ -838,6 +860,7 @@
       side="dst"
       title="Destination"
       dirSizes={dstDirSizes}
+      dirCounts={dstDirCounts}
       headerStats={headerStats}
       scanning={$scanState.active}
       scanCount={$scanState.dst}
