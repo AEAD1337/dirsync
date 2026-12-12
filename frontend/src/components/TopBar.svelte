@@ -437,6 +437,7 @@
                 type="button"
                 class="ac-item"
                 class:ac-highlight={i === srcHighlight}
+                title={c}
                 onmouseenter={() => srcHighlight = i}
                 onclick={() => pickCompletion(c, 'src')}
               >{c}</button>
@@ -444,7 +445,7 @@
           </div>
         {/if}
       </div>
-      <button type="button" class="browse-btn" disabled={pathsLocked} onclick={() => openBrowse('src')}>Browse…</button>
+      <button type="button" class="browse-btn" disabled={pathsLocked} title="Choose the source directory" onclick={() => openBrowse('src')}>Browse…</button>
     </div>
     <div class="path-group">
       <span class="path-label">DST</span>
@@ -469,6 +470,7 @@
                 type="button"
                 class="ac-item"
                 class:ac-highlight={i === dstHighlight}
+                title={c}
                 onmouseenter={() => dstHighlight = i}
                 onclick={() => pickCompletion(c, 'dst')}
               >{c}</button>
@@ -476,22 +478,46 @@
           </div>
         {/if}
       </div>
-      <button type="button" class="browse-btn" disabled={pathsLocked} onclick={() => openBrowse('dst')}>Browse…</button>
+      <button type="button" class="browse-btn" disabled={pathsLocked} title="Choose the destination directory" onclick={() => openBrowse('dst')}>Browse…</button>
     </div>
   </div>
 
   <!-- Line 3: actions -->
   <div class="row row-3">
-    <button type="button"class="action-btn primary" disabled={!canPreview} onclick={onpreview}>
+    <button
+      type="button"
+      class="action-btn primary"
+      disabled={!canPreview}
+      title="Scan SRC and DST and list what a run would change: nothing is written"
+      onclick={onpreview}
+    >
       {isPreviewing ? 'Scanning…' : 'Preview'}
     </button>
-    <button type="button" class="action-btn success" disabled={!canRun} onclick={onrun}>
+    <button
+      type="button"
+      class="action-btn success"
+      disabled={!canRun}
+      title="Apply the previewed changes so DST mirrors SRC"
+      onclick={onrun}
+    >
       {isRunning && status !== 'running' ? 'Running…' : 'Run'}
     </button>
-    <button type="button" class="action-btn warn" disabled={!canPause || pauseInFlight || pausing} onclick={togglePause}>
+    <button
+      type="button"
+      class="action-btn warn"
+      disabled={!canPause || pauseInFlight || pausing}
+      title={isPaused ? 'Continue the paused run' : 'Hold the run before its next file operation'}
+      onclick={togglePause}
+    >
       {isPaused ? 'Resume' : pausing ? 'Pausing…' : 'Pause'}
     </button>
-    <button type="button"class="action-btn danger" disabled={!canCancel} onclick={oncancel}>
+    <button
+      type="button"
+      class="action-btn danger"
+      disabled={!canCancel}
+      title="Stop the scan or run: operations already done are not undone"
+      onclick={oncancel}
+    >
       Cancel
     </button>
     {#if status !== 'idle' || previewing || running}
@@ -527,7 +553,7 @@
     >
       <div class="browse-header">
         <span class="browse-title" id="browse-title">Select {browsingSide.toUpperCase()} directory</span>
-        <button type="button" class="close-btn" aria-label="Close" onclick={closeBrowse}>✕</button>
+        <button type="button" class="close-btn" aria-label="Close" title="Close" onclick={closeBrowse}>✕</button>
       </div>
       <div class="browse-path-bar">
         <input
@@ -541,7 +567,7 @@
       <div class="browse-list">
         <!-- No ".." at a root: there is nothing above it to list. -->
         {#if browsePath && !isRootPath(browsePath)}
-          <button type="button" class="browse-entry dir" onclick={() => navigateBrowse(parentPath(browsePath))}>
+          <button type="button" class="browse-entry dir" title="Parent directory" onclick={() => navigateBrowse(parentPath(browsePath))}>
             <span class="entry-icon">📁</span>..
           </button>
         {/if}
@@ -558,7 +584,7 @@
         {/each}
       </div>
       <div class="browse-footer">
-        <button type="button"class="action-btn primary" onclick={() => selectBrowseDir(browsePath)}>
+        <button type="button" class="action-btn primary" title={browsePath} onclick={() => selectBrowseDir(browsePath)}>
           Select "{browsePath.split(/[\\/]/).pop() || browsePath}"
         </button>
         <button type="button" class="action-btn" onclick={closeBrowse}>Cancel</button>

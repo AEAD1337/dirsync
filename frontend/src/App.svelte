@@ -801,14 +801,14 @@
     <div class="banner banner-error" role="alert">
       <span class="banner-icon">⚠</span>
       <span class="banner-msg mono">{previewError}</span>
-      <button type="button" class="banner-close" aria-label="Dismiss" onclick={() => previewError = null}>✕</button>
+      <button type="button" class="banner-close" aria-label="Dismiss" title="Dismiss" onclick={() => previewError = null}>✕</button>
     </div>
   {/if}
 
   {#if notice}
     <div class="banner banner-info" role="status">
       <span class="banner-msg">{notice}</span>
-      <button type="button" class="banner-close" aria-label="Dismiss" onclick={() => notice = null}>✕</button>
+      <button type="button" class="banner-close" aria-label="Dismiss" title="Dismiss" onclick={() => notice = null}>✕</button>
     </div>
   {/if}
 

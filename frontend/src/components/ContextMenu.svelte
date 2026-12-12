@@ -41,9 +41,19 @@
   use:trapFocus={{ onclose, arrows: true }}
 >
   {#if showSkip}
-    <button type="button" role="menuitem" onclick={() => handle('skip')}>Skip this directory</button>
+    <button
+      type="button"
+      role="menuitem"
+      title="Leave this directory out of the next run only: deletions in DST still happen"
+      onclick={() => handle('skip')}
+    >Skip this directory</button>
   {/if}
-  <button type="button" role="menuitem" onclick={() => handle('exclude')}>Add exclusion pattern...</button>
+  <button
+    type="button"
+    role="menuitem"
+    title="Save a name pattern that every future scan ignores, from the next preview on"
+    onclick={() => handle('exclude')}
+  >Add exclusion pattern...</button>
 </div>
 
 <style>

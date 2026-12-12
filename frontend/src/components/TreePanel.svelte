@@ -153,6 +153,12 @@
     return lines.join('\n');
   }
 
+  // Directory rows have no op to describe; the hint makes the right-click
+  // menu discoverable. Only the SRC side offers Skip (see ContextMenu).
+  const dirTooltipHint = $derived(side === 'src'
+    ? 'Click to collapse or expand, right-click to skip or exclude'
+    : 'Click to collapse or expand, right-click to exclude');
+
   // Enter/Space on a DOM-focused row. Handled here and stopped: the window's
   // tree handler would otherwise toggle the same directory straight back.
   function onRowKey(e: KeyboardEvent, index: number, dirPath: string | null) {
@@ -227,6 +233,7 @@
               class:dir-active={$activeDirs.has(row.path)}
               class:row-focused={index === focusedIndex}
               style="padding-left: {8 + row.depth * 16}px"
+              title={`${row.name}/\n${dirTooltipHint}`}
               role="button"
               tabindex="0"
               onclick={() => { onselect({ index }); toggleDir(row.path); }}

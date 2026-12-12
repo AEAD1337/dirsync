@@ -56,7 +56,7 @@
   >
     <div class="dialog-header">
       <h2 id="licenses-title">Third-Party Licenses</h2>
-      <button type="button" class="close-btn" aria-label="Close" data-autofocus onclick={onclose}>✕</button>
+      <button type="button" class="close-btn" aria-label="Close" title="Close" data-autofocus onclick={onclose}>✕</button>
     </div>
     <div class="license-list">
       <div class="license-row header-row">
