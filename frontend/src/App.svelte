@@ -14,7 +14,9 @@
     config, src, dst, progress, ops, opErrors, isDark, scanState, scanProgress, collapsedDirs,
     activeDirs, planMeta, pathSep, unauthorized, EMPTY_PLAN_META, fmtCount, formatBytes,
   } from './lib/store';
-  import { buildDisplayRows, mergeRows, sortOps, ROW_HEIGHT, type PlanOp } from './lib/treeUtils';
+  import {
+    buildDisplayRows, mergeRows, sortOps, dirRowIndex, parentDir, ROW_HEIGHT, type OpVisibility, type PlanOp,
+  } from './lib/treeUtils';
   import {
     treeNav, resolveFocus, nearestRow, focusRefAt, NO_FOCUS, TREE_KEYS, type FocusRef, type Rows,
   } from './lib/treeNav';
@@ -87,6 +89,7 @@
     }
     if (!TREE_KEYS.has(e.key)) return;
     e.preventDefault();
+    markInteraction();
 
     const side = activePanel;
     const rows = side === 'src' ? srcRows : dstRows;
@@ -230,6 +233,7 @@
       flushErrors();
       flushLog();
       refreshActiveDirs();
+      followActiveDir();
     }, 100);
     return () => clearInterval(flushTimer);
   });
@@ -242,16 +246,29 @@
   // silent for the whole of a large file, and current_dir covers exactly that
   // gap. A completion keeps its directory marked for ACTIVE_HOLD_MS so the
   // 10x/s flush cannot strobe the marker as consecutive batches land in
-  // different siblings. Only the immediate parent is marked: marking the
-  // whole ancestor chain would keep the root lit and say nothing.
+  // different siblings. Every directory above a marked one is marked too, so
+  // the path down to the work stays visible with its subtree collapsed or
+  // scrolled away. DST itself has no row, so that chain never lights a row
+  // shared by the whole run.
+  //
+  // A completion also removes its op's row, and a directory row exists only
+  // while it has rows under it: the batch that finishes a directory would take
+  // away the row it lights, in the same tick, so a directory done inside one
+  // or two batches was never seen lit at all. Each completed op therefore
+  // holds its directory row (not its own) for the same ACTIVE_HOLD_MS. That is
+  // tracked per op rather than per directory so that work in one panel never
+  // brings back a directory row the other panel had already drained.
   const ACTIVE_HOLD_MS = 800;
   const dirLastSeen = new Map<string, number>();
+  const doneAt = new Map<string, number>();
+  let heldDone = $state(new Set<string>());
   let copyingDir: string | null = null;
 
-  function parentDir(relPath: string): string | null {
-    const p = relPath.replace(/\\/g, '/');
-    const cut = p.lastIndexOf('/');
-    return cut > 0 ? p.slice(0, cut) : null;
+  // Set equality of a published snapshot against the live keys.
+  function sameKeys(published: Set<string>, live: Map<string, number> | Set<string>): boolean {
+    if (published.size !== live.size) return false;
+    for (const k of live.keys()) if (!published.has(k)) return false;
+    return true;
   }
 
   function refreshActiveDirs() {
@@ -259,18 +276,76 @@
     for (const [dir, seen] of dirLastSeen) {
       if (now - seen > ACTIVE_HOLD_MS) dirLastSeen.delete(dir);
     }
-    const next = new Set(dirLastSeen.keys());
-    if (copyingDir) next.add(copyingDir);
+    for (const [path, at] of doneAt) {
+      if (now - at > ACTIVE_HOLD_MS) doneAt.delete(path);
+    }
     // Publish only a real change: every write re-renders both panels' rows.
-    const current = get(activeDirs);
-    if (next.size === current.size && [...next].every(d => current.has(d))) return;
-    activeDirs.set(next);
+    if (!sameKeys(heldDone, doneAt)) heldDone = new Set(doneAt.keys());
+    const next = new Set<string>();
+    const mark = (dir: string) => {
+      // Walk up until a directory already marked: its ancestors are too.
+      for (let d: string | null = dir; d !== null && !next.has(d); d = parentDir(d)) next.add(d);
+    };
+    for (const dir of dirLastSeen.keys()) mark(dir);
+    if (copyingDir) mark(copyingDir);
+    if (!sameKeys(get(activeDirs), next)) activeDirs.set(next);
+    // What auto-follow scrolls to: the long copy in flight, else the most
+    // recent completion (a tie goes to the directory first seen last, which
+    // is the one furthest along in plan order).
+    let latest: string | null = null;
+    let latestAt = -Infinity;
+    for (const [dir, seen] of dirLastSeen) {
+      if (seen >= latestAt) { latest = dir; latestAt = seen; }
+    }
+    followTarget = copyingDir ?? latest;
   }
 
   function clearActiveDirs() {
     dirLastSeen.clear();
+    doneAt.clear();
+    heldDone = new Set();
     copyingDir = null;
+    followTarget = null;
     activeDirs.set(new Set());
+  }
+
+  // ---------- Auto-follow ----------
+
+  // While a run executes, both panels scroll so the directory being synced
+  // stays in view (TopBar's Follow toggle, saved as follow_active). They move
+  // only once its row leaves the upper two thirds of the panel, and then put
+  // it a third of the way down, which leaves room for the files under it.
+  // Wheel, touch, a click or a tree key in either panel suspends following
+  // for FOLLOW_PAUSE_MS: the user is looking at something else, and a panel
+  // that keeps jumping away from it would make the tree unusable mid-run.
+  const FOLLOW_PAUSE_MS = 5000;
+  let followTarget: string | null = null;
+  // The scrollTop both panels share: user scrolls report it, follow sets it.
+  let viewTop = 0;
+  let lastInteractAt = 0;
+
+  function markInteraction() { lastInteractAt = Date.now(); }
+
+  function scrollPanelsTo(top: number) {
+    viewTop = top;
+    srcSyncScrollTop = top;
+    dstSyncScrollTop = top;
+    setTimeout(() => { srcSyncScrollTop = null; dstSyncScrollTop = null; }, 0);
+  }
+
+  function followActiveDir() {
+    if (followTarget === null || !get(config).follow_active || get(progress).status !== 'running') return;
+    if (Date.now() - lastInteractAt < FOLLOW_PAUSE_MS) return;
+    const height = srcContainerHeight || dstContainerHeight;
+    if (height <= 0) return;
+    const rows = mergedRows;
+    const index = dirRowIndex(rows, followTarget);
+    if (index < 0) return;
+    const rowTop = index * ROW_HEIGHT;
+    if (rowTop >= viewTop && rowTop + ROW_HEIGHT <= viewTop + (height * 2) / 3) return;
+    // Clamped here as the browser would, so viewTop matches the real offset.
+    const maxTop = Math.max(0, rows.length * ROW_HEIGHT - height);
+    scrollPanelsTo(Math.min(maxTop, Math.max(0, rowTop - Math.floor(height / 3))));
   }
 
   onDestroy(() => ws.disconnect());
@@ -387,7 +462,10 @@
         for (const path of e.rel_paths) {
           pendingCompleted.add(path);
           const dir = parentDir(path);
-          if (dir) dirLastSeen.set(dir, now);
+          if (dir) {
+            dirLastSeen.set(dir, now);
+            doneAt.set(path, now);
+          }
         }
         break;
       }
@@ -572,10 +650,12 @@
 
   // Scroll sync handlers: each side drives the other via scrollTop (pixels)
   function onSrcScrolled(e: { scrollTop: number }) {
+    viewTop = e.scrollTop;
     dstSyncScrollTop = e.scrollTop;
     setTimeout(() => { dstSyncScrollTop = null; }, 0);
   }
   function onDstScrolled(e: { scrollTop: number }) {
+    viewTop = e.scrollTop;
     srcSyncScrollTop = e.scrollTop;
     setTimeout(() => { srcSyncScrollTop = null; }, 0);
   }
@@ -625,15 +705,19 @@
   // Symlinks and touches belong with the writes: both modify the destination.
   // The kind-filtered lists are completion-agnostic (stable during a run) so
   // the dir-size aggregations below don't recompute on every flush; the
-  // per-panel row lists then drop completed ops, unless they failed.
+  // per-panel row lists then drop completed ops, unless they failed. A
+  // completed op that is still held keeps only its directory row (see
+  // ACTIVE_HOLD_MS).
   const srcKindOps = $derived($ops.filter(op => op.kind === 'copy' || op.kind === 'overwrite' || op.kind === 'move' || op.kind === 'symlink' || op.kind === 'touch'));
   const dstKindOps = $derived($ops.filter(op => op.kind === 'delete' || op.kind === 'move' || op.kind === 'dir-rename' || op.kind === 'case-rename'));
-  const srcOps = $derived(srcKindOps.filter(op => !completed.has(op.rel_path) || $opErrors.has(op.rel_path)));
-  const dstOps = $derived(dstKindOps.filter(op => !completed.has(op.rel_path) || $opErrors.has(op.rel_path)));
+  function opVisibility(op: PlanOp): OpVisibility {
+    if (!completed.has(op.rel_path) || $opErrors.has(op.rel_path)) return 'row';
+    return heldDone.has(op.rel_path) ? 'dirs' : 'none';
+  }
 
   // Build per-side display rows, then merge to align matching paths with gap placeholders.
-  const srcDisplayRows = $derived(buildDisplayRows(srcOps, $collapsedDirs));
-  const dstDisplayRows = $derived(buildDisplayRows(dstOps, $collapsedDirs));
+  const srcDisplayRows = $derived(buildDisplayRows(srcKindOps, $collapsedDirs, opVisibility));
+  const dstDisplayRows = $derived(buildDisplayRows(dstKindOps, $collapsedDirs, opVisibility));
   const mergedRows = $derived(mergeRows(srcDisplayRows, dstDisplayRows));
   const srcRows: Rows = $derived(mergedRows.map(r => r.src));
   const dstRows: Rows = $derived(mergedRows.map(r => r.dst));
@@ -747,6 +831,7 @@
       onskip={handleSkip}
       onexclude={handleExclude}
       onscrolled={onSrcScrolled}
+      oninteract={markInteraction}
     />
     <TreePanel
       rows={dstRows}
@@ -767,6 +852,7 @@
       onskip={() => {}}
       onexclude={handleExclude}
       onscrolled={onDstScrolled}
+      oninteract={markInteraction}
     />
   </main>
 

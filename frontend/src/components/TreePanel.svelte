@@ -22,6 +22,7 @@
     onexclude,
     onscrolled,
     onselect,
+    oninteract,
   }: {
     rows?: (DisplayRow | null)[];
     side?: 'src' | 'dst';
@@ -41,6 +42,8 @@
     onexclude: (detail: { path: string }) => void;
     onscrolled: (detail: { scrollTop: number }) => void;
     onselect: (detail: { index: number }) => void;
+    /** The user reached into the tree (wheel, touch, pointer): auto-follow backs off. */
+    oninteract?: () => void;
   } = $props();
 
   // Virtual scrolling: only render rows in the visible viewport plus a small
@@ -182,7 +185,16 @@
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="tree-body" bind:this={bodyEl} bind:clientHeight={containerHeight} onscroll={handleScroll} role="list">
+  <div
+    class="tree-body"
+    bind:this={bodyEl}
+    bind:clientHeight={containerHeight}
+    onscroll={handleScroll}
+    onwheel={() => oninteract?.()}
+    ontouchmove={() => oninteract?.()}
+    onpointerdown={() => oninteract?.()}
+    role="list"
+  >
     {#if scanning}
       <div class="scan-row pulse">
         <span class="scan-spinner">⟳</span>

@@ -308,6 +308,16 @@
     }
   }
 
+  async function toggleFollow() {
+    const follow_active = !$config.follow_active;
+    config.update(c => ({ ...c, follow_active }));
+    try {
+      config.set(await api.putConfig({ follow_active }));
+    } catch (err) {
+      console.error('Could not save the follow setting:', err);
+    }
+  }
+
   function closeMenu() { menuOpen = false; }
 
   async function requestClose() {
@@ -488,6 +498,22 @@
       {const displayStatus = (status === 'idle' && previewing) ? 'previewing' : (status === 'idle' && running) ? 'running' : status}
       <span class="status-badge status-{displayStatus}">{displayStatus}</span>
     {/if}
+    <button
+      type="button"
+      class="follow-toggle"
+      aria-pressed={$config.follow_active}
+      title={$config.follow_active
+        ? 'Following the directory being synced: click to stop'
+        : 'Scroll to the directory being synced during a run'}
+      onclick={toggleFollow}
+    >
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="4.5" />
+        <circle class="dot" cx="8" cy="8" r="1.5" />
+        <path d="M8 1v2 M8 13v2 M1 8h2 M13 8h2" />
+      </svg>
+      Follow
+    </button>
     <span class="drive" title={driveTitle[driveMode]}>
       <span class="drive-label">Drive</span>
       <span class="drive-badge drive-badge-{driveMode}">{driveMode.toUpperCase()}</span>
@@ -611,9 +637,28 @@
   }
   .armed-label { font-size: 12px; font-weight: 500; white-space: nowrap; }
 
-  /* Row 3: drive mode, pushed to the right edge */
-  .drive {
+  /* Row 3: follow toggle and drive mode, pushed to the right edge. The toggle
+     takes the green of the directory markers it scrolls to while on. */
+  .follow-toggle {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .follow-toggle:hover { background: var(--hover); }
+  .follow-toggle[aria-pressed='true'] { color: var(--accent-green); border-color: var(--accent-green); }
+  .follow-toggle .icon { width: 14px; height: 14px; }
+  .drive {
+    margin-left: 10px;
     display: flex;
     align-items: center;
     gap: 6px;

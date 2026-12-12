@@ -6,6 +6,8 @@ export interface AppConfig {
   last_src: string | null;
   last_dst: string | null;
   theme: Theme;
+  /** Scroll the tree panels to the directory being synced during a run. */
+  follow_active: boolean;
 }
 
 // The user-editable part of AppConfig. last_src/last_dst are recorded by the
@@ -15,6 +17,7 @@ export interface ConfigPatch {
   port?: number;
   exclude_patterns?: string[];
   theme?: Theme;
+  follow_active?: boolean;
 }
 
 export type SyncStatus =

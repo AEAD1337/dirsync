@@ -8,6 +8,7 @@ export const config = writable<AppConfig>({
   last_src: null,
   last_dst: null,
   theme: 'light',
+  follow_active: true,
 });
 
 export const src = writable('');

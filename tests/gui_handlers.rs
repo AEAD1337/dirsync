@@ -130,6 +130,33 @@ async fn put_config_merges_the_patch_and_keeps_server_side_paths() {
 }
 
 #[tokio::test]
+async fn put_config_switches_follow_active_and_leaves_it_alone_otherwise() {
+    let dir = TempDir::new().unwrap();
+    let state = state_with_config(&dir, AppConfig::default(), false);
+
+    let off = ConfigPatch {
+        follow_active: Some(false),
+        ..ConfigPatch::default()
+    };
+    let Json(saved) = handlers::put_config(State(state.clone()), Json(off))
+        .await
+        .expect("patch should be accepted");
+    assert!(!saved.follow_active);
+    let on_disk = AppConfig::load_from(&dir.path().join("config.toml"));
+    assert!(!on_disk.follow_active);
+
+    // A patch that does not name it (the theme toggle's) keeps it off.
+    let theme = ConfigPatch {
+        theme: Some(Theme::Dark),
+        ..ConfigPatch::default()
+    };
+    let Json(saved) = handlers::put_config(State(state), Json(theme))
+        .await
+        .expect("patch should be accepted");
+    assert!(!saved.follow_active);
+}
+
+#[tokio::test]
 async fn put_config_rejects_an_invalid_port() {
     let dir = TempDir::new().unwrap();
     let state = state_with_config(&dir, AppConfig::default(), false);

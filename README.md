@@ -49,9 +49,9 @@ copy=1 overwrite=0 move=2 delete=1 symlink=0 identical=1 touch=0 (400.0 KB to tr
 - **Automatic drive detection**: each endpoint is probed before every run; hashing runs serially on a spinning endpoint and across all cores on an SSD, and copies drop to serial as soon as either side is an HDD (Windows: TRIM query; Linux/macOS: sysinfo)
 - **Glob exclude patterns**: skip files or directories matching shell-style glob patterns (repeatable)
 - **SHA-256 fingerprinting**: partial hashing (head + tail) for large files keeps analysis fast
-- **Web GUI**: browser-based interface with file tree, progress tracking, pause/cancel, and light/dark theme
+- **Web GUI**: browser-based interface with file tree, progress tracking, pause/cancel, the directory being synced highlighted and followed, and light/dark theme
 - **CLI mode**: scriptable, with an interactive progress display and Ctrl-C cancel support
-- **Persistent config**: last-used paths, exclude patterns, theme, and port saved automatically
+- **Persistent config**: last-used paths, exclude patterns, theme, follow mode and port saved automatically
 
 ## Installation
 
@@ -186,6 +186,7 @@ default location (portable installs, test isolation).
 ```toml
 port = 7373
 theme = "light"           # "light" (default) | "dark" | "system"
+follow_active = true      # GUI: scroll to the directory being synced
 exclude_patterns = []
 last_src = "/path/to/src"
 last_dst = "/path/to/dst"

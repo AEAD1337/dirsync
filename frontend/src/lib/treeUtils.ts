@@ -40,10 +40,30 @@ export function sortOps(ops: OpEntry[]): PlanOp[] {
   return keyed;
 }
 
+/** Directory part of a DST-relative path; null for one directly in DST, which has no row. */
+export function parentDir(relPath: string): string | null {
+  const p = relPath.replace(/\\/g, '/');
+  const cut = p.lastIndexOf('/');
+  return cut > 0 ? p.slice(0, cut) : null;
+}
+
 /** Stable identity of a row within one panel: a dir row and a dir-rename op row can share a path. */
 export function rowId(row: DisplayRow): string {
   return `${row.rowType}:${row.path}`;
 }
+
+/**
+ * How much of one op a panel shows: its own row (with its directory rows),
+ * only its directory rows, or nothing at all.
+ *
+ * `'dirs'` is for an op that has just finished: its row is gone, but it keeps
+ * its directory row in place while that directory is marked active. Without
+ * it, the batch that finishes a directory's last pending ops would remove the
+ * very row the marker is meant to light, in the same tick that lights it.
+ */
+export type OpVisibility = 'row' | 'dirs' | 'none';
+
+const SHOW_ROW = (): OpVisibility => 'row';
 
 /**
  * Build the flat list of rows to display in one tree panel.
@@ -53,12 +73,20 @@ export function rowId(row: DisplayRow): string {
  * skips every subsequent op whose key starts with that prefix: no per-file
  * O(depth^2) ancestor scans needed.
  */
-export function buildDisplayRows(ops: PlanOp[], collapsedSet: Set<string>): DisplayRow[] {
+export function buildDisplayRows(
+  ops: PlanOp[],
+  collapsedSet: Set<string>,
+  visibility: (op: PlanOp) => OpVisibility = SHOW_ROW,
+): DisplayRow[] {
   const rows: DisplayRow[] = [];
   const seenDirs = new Set<string>();
   let collapsedKey: string | null = null;
 
   for (const op of ops) {
+    // First, and before any string work: late in a run most ops are done.
+    const shown = visibility(op);
+    if (shown === 'none') continue;
+
     // The key is the path split on NUL: separators are already normalised.
     const parts = op.key.split('\x00').filter(Boolean);
     if (parts.length === 0) continue;
@@ -89,7 +117,7 @@ export function buildDisplayRows(ops: PlanOp[], collapsedSet: Set<string>): Disp
       }
     }
 
-    if (!hitCollapsed) {
+    if (!hitCollapsed && shown === 'row') {
       rows.push({
         rowType: 'op',
         path: op.rel_path,
@@ -102,6 +130,29 @@ export function buildDisplayRows(ops: PlanOp[], collapsedSet: Set<string>): Disp
   }
 
   return rows;
+}
+
+/**
+ * Index of the merged row that shows directory `dir` in either panel: its own
+ * row, or the nearest ancestor's when a collapsed ancestor hides it. -1 when
+ * no row shows any of them.
+ */
+export function dirRowIndex(rows: MergedRow[], dir: string): number {
+  // Rank 0 is the directory itself, 1 its parent, and so on up.
+  const rank = new Map<string, number>();
+  for (let d: string | null = dir; d !== null; d = parentDir(d)) rank.set(d, rank.size);
+  let best = -1;
+  let bestRank = Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const { src, dst } = rows[i];
+    const r = Math.min(
+      src?.rowType === 'dir' ? rank.get(src.path) ?? Infinity : Infinity,
+      dst?.rowType === 'dir' ? rank.get(dst.path) ?? Infinity : Infinity,
+    );
+    if (r === 0) return i;
+    if (r < bestRank) { best = i; bestRank = r; }
+  }
+  return best;
 }
 
 export function mergeRows(srcRows: DisplayRow[], dstRows: DisplayRow[]): MergedRow[] {

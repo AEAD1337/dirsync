@@ -32,6 +32,9 @@ pub struct AppConfig {
     pub last_src: Option<PathBuf>,
     pub last_dst: Option<PathBuf>,
     pub theme: Theme,
+    /// GUI: scroll the tree panels to the directory being synced while a run
+    /// executes. On unless switched off.
+    pub follow_active: bool,
     /// Where this config was loaded from and where `save` writes it back.
     /// `None` means the platform default (`config_path`). Not part of the
     /// file or the wire format: `--config` chooses it, nothing else may.
@@ -52,6 +55,7 @@ impl Default for AppConfig {
             last_src: None,
             last_dst: None,
             theme: Theme::default(),
+            follow_active: true,
             path: None,
             session_excludes: Vec::new(),
         }

@@ -24,6 +24,7 @@ pub struct ConfigPatch {
     pub port: Option<u16>,
     pub exclude_patterns: Option<Vec<String>>,
     pub theme: Option<crate::config::Theme>,
+    pub follow_active: Option<bool>,
 }
 
 pub async fn put_config(
@@ -49,6 +50,9 @@ pub async fn put_config(
         }
         if let Some(theme) = patch.theme {
             cfg.theme = theme;
+        }
+        if let Some(follow) = patch.follow_active {
+            cfg.follow_active = follow;
         }
         cfg.save().map(|()| cfg.clone())
     })

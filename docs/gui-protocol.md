@@ -31,16 +31,17 @@ Returns the current `AppConfig`.
 {
   "port": 7373,
   "theme": "light",
+  "follow_active": true,
   "exclude_patterns": [],
   "last_src": "/path/to/src/",
   "last_dst": "/path/to/dst/"
 }
 ```
 
-`theme` is one of `"light"` (the default), `"dark"`, `"system"` (follows the OS dark-mode setting live). `last_src` / `last_dst` are `null` when not yet set. Patterns given with `-e` on the command line appear in `exclude_patterns` for the session but are never written to the file.
+`theme` is one of `"light"` (the default), `"dark"`, `"system"` (follows the OS dark-mode setting live). `follow_active` (default `true`) makes the tree panels scroll to the directory being synced during a run; the GUI pauses that for a few seconds after the user scrolls or clicks in a panel. `last_src` / `last_dst` are `null` when not yet set. Patterns given with `-e` on the command line appear in `exclude_patterns` for the session but are never written to the file.
 
 #### `PUT /api/v1/config`
-Partial update. Body: any subset of `port`, `exclude_patterns`, `theme`; absent fields keep their current value. `last_src` / `last_dst` are not accepted: the server records them on every preview, and a whole-config PUT built from a stale client snapshot used to overwrite them. Returns the full merged config, `400` for a port below 1024 (one above 65535 is not a valid `u16` and gets `422`), or `500` if the file could not be written. After a `500` the in-memory config already holds the patch, so later requests and previews use it although the file does not.
+Partial update. Body: any subset of `port`, `exclude_patterns`, `theme`, `follow_active`; absent fields keep their current value. `last_src` / `last_dst` are not accepted: the server records them on every preview, and a whole-config PUT built from a stale client snapshot used to overwrite them. Returns the full merged config, `400` for a port below 1024 (one above 65535 is not a valid `u16` and gets `422`), or `500` if the file could not be written. After a `500` the in-memory config already holds the patch, so later requests and previews use it although the file does not.
 
 ---
 
@@ -262,7 +263,7 @@ Sent every 100 ms while the WebSocket connection is open. Provides a complete sn
   "status": "running"
 }
 ```
-`current_file` is the name (not the path) of the file the chunked copy path is writing: every copy over 1 MB, and in HDD mode every copy, small ones included. It is `null` otherwise, including while the parallel small copies of SSD mode run. `current_file_size` and `current_file_done` belong to that file: they are 0 until the run's first chunked copy, so `current_file_pct` reads 100, and afterwards they keep the last file's values while `current_file` is `null`. `current_dir` is that file's directory relative to `dst_root`, forward-slashed, and is `null` whenever `current_file` is, plus for a file sitting directly in `dst_root` (which has no directory row to mark). The GUI marks that row as active for the whole copy: `ops_completed` implies where the parallel small copies are working, but says nothing during one long file. `eta_secs` is `null` when speed is too low to estimate, and once the run is done or cancelled. From that point `speed_mbps` and `elapsed_secs` hold their final values until the next run starts. `status` mirrors the state machine values: `"idle"`, `"previewing"`, `"running"`, `"paused"`, `"done"`, `"cancelled"`. `total_bytes` includes 128 KB virtual tokens for non-copy ops (see plan `total_bytes` note above); overall progress is always `done_bytes / total_bytes`.
+`current_file` is the name (not the path) of the file the chunked copy path is writing: every copy over 1 MB, and in HDD mode every copy, small ones included. It is `null` otherwise, including while the parallel small copies of SSD mode run. `current_file_size` and `current_file_done` belong to that file: they are 0 until the run's first chunked copy, so `current_file_pct` reads 100, and afterwards they keep the last file's values while `current_file` is `null`. `current_dir` is that file's directory relative to `dst_root`, forward-slashed, and is `null` whenever `current_file` is, plus for a file sitting directly in `dst_root` (which has no directory row to mark). The GUI marks that row, and every directory row above it, as active for the whole copy: `ops_completed` implies where the parallel small copies are working, but says nothing during one long file. `eta_secs` is `null` when speed is too low to estimate, and once the run is done or cancelled. From that point `speed_mbps` and `elapsed_secs` hold their final values until the next run starts. `status` mirrors the state machine values: `"idle"`, `"previewing"`, `"running"`, `"paused"`, `"done"`, `"cancelled"`. `total_bytes` includes 128 KB virtual tokens for non-copy ops (see plan `total_bytes` note above); overall progress is always `done_bytes / total_bytes`.
 
 #### `status_changed`
 Pushed on every status transition the engine makes, as it happens (see State machine for the handler writes it does not cover).

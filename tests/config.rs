@@ -26,6 +26,29 @@ fn test_toml_round_trip() {
 }
 
 #[test]
+fn follow_active_defaults_to_on_for_a_file_that_predates_it() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "theme = \"dark\"\n").unwrap();
+
+    assert!(AppConfig::default().follow_active);
+    assert!(AppConfig::load_from(&path).follow_active);
+}
+
+#[test]
+fn follow_active_off_survives_a_save() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "follow_active = false\n").unwrap();
+
+    let cfg = AppConfig::load_from(&path);
+    assert!(!cfg.follow_active);
+    cfg.save().unwrap();
+
+    assert!(!AppConfig::load_from(&path).follow_active);
+}
+
+#[test]
 fn test_with_extra_excludes() {
     let cfg = AppConfig {
         exclude_patterns: vec!["*.log".into()],
