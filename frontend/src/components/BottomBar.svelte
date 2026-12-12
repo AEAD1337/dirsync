@@ -50,8 +50,23 @@
 
   const showFileBar = $derived(!!p.current_file && fileBarFile === p.current_file);
 
-  const remaining = $derived(p.eta_secs != null ? formatDuration(p.eta_secs) : '-');
-  const eta = $derived(p.eta_secs != null ? formatEta(p.eta_secs) : '-');
+  // Remaining, ETA and Speed are recomputed on every 100 ms tick, and shown at
+  // that rate they flicker too fast to read. They are sampled once a second
+  // instead, when Elapsed turns over, so all four readings change together.
+  // A status change samples too: a run ending mid-second must still clear
+  // Remaining and ETA, and Elapsed stands still from then on.
+  let paced: { eta_secs: number | null; speed_mbps: number } = $state({ eta_secs: null, speed_mbps: 0 });
+  let pacedKey = '';
+  $effect(() => {
+    const snap = p;
+    const key = `${snap.elapsed_secs}|${snap.status}`;
+    if (key === pacedKey) return;
+    pacedKey = key;
+    paced = { eta_secs: snap.eta_secs, speed_mbps: snap.speed_mbps };
+  });
+
+  const remaining = $derived(paced.eta_secs != null ? formatDuration(paced.eta_secs) : '-');
+  const eta = $derived(paced.eta_secs != null ? formatEta(paced.eta_secs) : '-');
 </script>
 
 <div class="bottom-bar">
@@ -86,7 +101,7 @@
     <span class="ind"><span class="ind-label">Elapsed</span><span class="ind-value time">{formatDuration(p.elapsed_secs)}</span></span>
     <span class="ind"><span class="ind-label">Remaining</span><span class="ind-value time">{remaining}</span></span>
     <span class="ind"><span class="ind-label">ETA</span><span class="ind-value eta">{eta}</span></span>
-    <span class="ind"><span class="ind-label">Speed</span><span class="ind-value speed">{p.speed_mbps.toFixed(1)} MB/s</span></span>
+    <span class="ind"><span class="ind-label">Speed</span><span class="ind-value speed">{paced.speed_mbps.toFixed(1)} MB/s</span></span>
   </div>
 </div>
 
