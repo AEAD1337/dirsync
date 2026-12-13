@@ -237,7 +237,7 @@
       <!-- Top spacer keeps the scrollbar thumb at the correct position. -->
       <div style="padding-top: {topPad}px">
         {#each visibleRows as row, i (firstVisible + i)}
-          {const index = firstVisible + i}
+          {@const index = firstVisible + i}
           {#if row === null}
             <div class="tree-gap"></div>
           {:else if row.rowType === 'dir'}
@@ -260,7 +260,7 @@
               {/if}
             </div>
           {:else}
-            {const error = $opErrors.get(row.path)}
+            {@const error = $opErrors.get(row.path)}
             <div
               class="tree-row"
               class:has-error={!!error}
