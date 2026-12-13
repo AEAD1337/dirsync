@@ -213,7 +213,7 @@ fn trim_support(drive: char) -> Option<bool> {
         let _ = CloseHandle(handle);
         r
     };
-    Some(result.ok()?.TrimEnabled)
+    Some(result.ok()?.TrimEnabled != 0)
 }
 
 // ── Non-Windows: sysinfo rotational-flag detection ───────────────────────────
