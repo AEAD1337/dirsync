@@ -22,7 +22,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
 tokio = { version = "1", features = ["full"] }
-walkdir = "2"
+walkdir = "3"
 rayon = "1"
 wildmatch = "2"
 sha2 = "0.11"
