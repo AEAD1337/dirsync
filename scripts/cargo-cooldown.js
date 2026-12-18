@@ -3,7 +3,8 @@
 // ("Dependencies"). Cargo has no stable age gate (`-Z min-publish-age` is
 // nightly-only), so this runs a normal `cargo update`, looks up every crate
 // version it moved to on crates.io, and holds each one younger than 7 days
-// back at the version the lockfile had before. It repeats until nothing young
+// back at the newest version on its semver line that is old enough, never
+// below the version the lockfile had before. It repeats until nothing young
 // is left, because holding one crate back can change what the others resolve
 // to.
 //
@@ -88,6 +89,50 @@ function moved(before, now) {
   return out;
 }
 
+// Every published version of a crate with its publish date and yank state,
+// for choosing a version to hold a young one at.
+async function crateVersions(name) {
+  const base = `https://crates.io/api/v1/crates/${encodeURIComponent(name)}/versions`;
+  const out = [];
+  for (let query = '?per_page=100'; query; ) {
+    const res = await fetch(base + query, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new Error(`${base + query}: HTTP ${res.status}`);
+    const body = await res.json();
+    for (const v of body.versions) {
+      out.push({ num: v.num, published: new Date(v.created_at), yanked: v.yanked });
+    }
+    query = body.meta?.next_page ?? null;
+  }
+  return out;
+}
+
+// Same semver-compatible line: what a `^` requirement that accepts one
+// accepts the other (same major, or same minor under 0.x, or same patch
+// under 0.0.x).
+function sameLine(a, b) {
+  const [x, y] = [numeric(a), numeric(b)];
+  if (x[0] !== y[0]) return false;
+  if (x[0] > 0) return true;
+  if (x[1] !== y[1]) return false;
+  return x[1] > 0 || x[2] === y[2];
+}
+
+// The version to hold a young crate version at: the newest one that is old
+// enough (published at or before `cutoff`), not yanked, not a pre-release,
+// older than the young one but on its semver line, and never older than
+// `previous`, the version the lockfile had (undefined for a crate new to
+// it). Null when there is none.
+function holdTarget(versions, young, previous, cutoff) {
+  const candidates = versions
+    .filter((v) => !v.yanked && !v.num.split('+')[0].includes('-'))
+    .filter((v) => v.published.getTime() <= cutoff)
+    .filter((v) => compare(v.num, young) < 0 && sameLine(v.num, young))
+    .filter((v) => !previous || compare(v.num, previous) >= 0)
+    .map((v) => v.num)
+    .sort(compare);
+  return candidates.pop() ?? null;
+}
+
 async function publishedAt(name, version) {
   const url = `https://crates.io/api/v1/crates/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
   const res = await fetch(url, { headers: { 'User-Agent': UA } });
@@ -111,6 +156,7 @@ async function main() {
   };
 
   const ages = new Map(); // "name@version" -> Date
+  const versionLists = new Map(); // name -> crateVersions(name)
   const cutoff = Date.now() - DAYS * 86400 * 1000;
 
   // One update from the original lockfile with every crate named in `keep`
@@ -178,18 +224,30 @@ async function main() {
         const eligible = new Date(published.getTime() + DAYS * 86400 * 1000).toISOString().slice(0, 10);
         // The newest version the lockfile had before that is older than this one.
         const previous = [...(before.get(c.name) ?? [])].filter((v) => compare(v, c.version) < 0).sort(compare).pop();
-        if (!previous) {
-          stuck.push({ name: c.name, why: `${c.name} ${c.version} is younger than ${DAYS} days (eligible ${eligible}) and is new to the lockfile, so there is no older version to hold it at` });
+        // Held at the newest version that is old enough, which can be newer
+        // than `previous` (cc 1.15.0 a day old, 1.14.0 a week: 1.14.0, not
+        // the 1.13.0 the lockfile had) and gives a crate new to the lockfile
+        // a version to hold at at all. `previous` remains the fallback.
+        if (!versionLists.has(c.name)) {
+          try {
+            versionLists.set(c.name, await crateVersions(c.name));
+          } catch (e) {
+            restore(`could not list the versions of ${c.name} (${e.message})`);
+          }
+        }
+        const target = holdTarget(versionLists.get(c.name), c.version, previous, cutoff) ?? previous;
+        if (!target) {
+          stuck.push({ name: c.name, why: `${c.name} ${c.version} is younger than ${DAYS} days (eligible ${eligible}) and is new to the lockfile, with no older version on its line that is at least ${DAYS} days old` });
           continue;
         }
         try {
-          cargo(['update', '-p', `${c.name}@${c.version}`, '--precise', previous]);
+          cargo(['update', '-p', `${c.name}@${c.version}`, '--precise', target]);
         } catch {
-          stuck.push({ name: c.name, previous, eligible, why: `cargo could not hold ${c.name} back at ${previous}; a dependent may require ${c.version}, or ${previous} was yanked` });
+          stuck.push({ name: c.name, previous, eligible, why: `cargo could not hold ${c.name} back at ${target}; a dependent may require ${c.version}, or ${target} was yanked` });
           continue;
         }
         held += 1;
-        console.log(`  hold  ${c.name} ${c.version} -> ${previous} (published ${published.toISOString().slice(0, 10)}, eligible ${eligible})`);
+        console.log(`  hold  ${c.name} ${c.version} -> ${target} (published ${published.toISOString().slice(0, 10)}, eligible ${eligible})`);
       }
       if (stuck.length > 0 && held === 0) return stuck;
     }
@@ -221,5 +279,5 @@ if (require.main === module) {
     process.exit(1);
   });
 } else {
-  module.exports = { readLock };
+  module.exports = { readLock, holdTarget };
 }
