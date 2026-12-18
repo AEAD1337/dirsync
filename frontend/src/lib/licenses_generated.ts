@@ -18,7 +18,7 @@ export const licenses: LicenseEntry[] = [
   { name: "@jridgewell/trace-mapping", version: "0.3.31", license: "MIT", copyright: "© 2024 Justin Ridgewell <justin@ridgewell.name>", url: "https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping" },
   { name: "@sveltejs/acorn-typescript", version: "1.0.13", license: "MIT", copyright: "© 2022 Tyreal Hu", url: "https://github.com/sveltejs/acorn-typescript#readme" },
   { name: "@types/estree", version: "1.0.11", license: "MIT", copyright: "© Microsoft Corporation.", url: "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree" },
-  { name: "acorn", version: "8.19.0", license: "MIT", copyright: "© 2012-2022 by various contributors (see AUTHORS)", url: "https://github.com/acornjs/acorn" },
+  { name: "acorn", version: "8.19.1", license: "MIT", copyright: "© 2012-2022 by various contributors (see AUTHORS)", url: "https://github.com/acornjs/acorn" },
   { name: "anyhow", version: "1.0.105", license: "MIT OR Apache-2.0", copyright: "© David Tolnay", url: "https://github.com/dtolnay/anyhow" },
   { name: "aria-query", version: "5.3.1", license: "Apache-2.0", copyright: "© Jesse Beach", url: "https://github.com/A11yance/aria-query#readme" },
   { name: "atomic-waker", version: "1.1.2", license: "Apache-2.0 OR MIT", copyright: "© Stjepan Glavina, Contributors to futures-rs", url: "https://github.com/smol-rs/atomic-waker" },
