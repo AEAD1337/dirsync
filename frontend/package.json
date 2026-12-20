@@ -12,10 +12,11 @@
     "node": "^20.19 || ^22.12 || >=24"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2",
     "@sveltejs/vite-plugin-svelte": "^7",
     "svelte": "^5",
     "svelte-check": "^4",
-    "typescript": "^6",
+    "typescript": "^7.1",
     "vite": "^8"
   }
 }

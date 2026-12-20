@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/License-GPL--3.0--only-blue)](https://github.com/AEAD1337/dirsync/blob/main/LICENSE) &nbsp;
 [![Rust](https://img.shields.io/badge/Rust-edition%202024-000000?style=flat&logo=rust&logoColor=white)](https://www.rust-lang.org/) &nbsp;
 [![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?style=flat&logo=svelte&logoColor=white)](https://svelte.dev/) &nbsp;
-[![TypeScript](https://img.shields.io/badge/TypeScript-6%20strict-3178C6?style=flat&logo=typescript&logoColor=white)](frontend/tsconfig.json) &nbsp;
+[![TypeScript](https://img.shields.io/badge/TypeScript-7%20strict-3178C6?style=flat&logo=typescript&logoColor=white)](frontend/tsconfig.json) &nbsp;
 [![Node](https://img.shields.io/badge/Node-%E2%89%A5%2020.19-5FA04E?style=flat&logo=nodedotjs&logoColor=white)](https://nodejs.org/) &nbsp;
 [![Clippy](https://img.shields.io/badge/Clippy-deny%20warnings-000000?style=flat&logo=rust&logoColor=white)](https://github.com/AEAD1337/dirsync/blob/main/.github/workflows/release.yml) &nbsp;
 [![SBOM](https://img.shields.io/badge/SBOM-CycloneDX-394EFF?style=flat)](https://github.com/AEAD1337/dirsync/releases/tag/rolling) &nbsp;

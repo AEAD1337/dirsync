@@ -9,5 +9,6 @@
     "skipLibCheck": true,
     "types": ["svelte"]
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }]
 }
