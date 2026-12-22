@@ -47,8 +47,8 @@ jobs:
       - name: Add llvm-tools
         run: rustup component add llvm-tools-preview
       # Third-party action pinned to a full commit SHA: a tag can be moved to
-      # point at different code, a commit SHA cannot. v2.91.1.
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02
+      # point at different code, a commit SHA cannot. v2.91.2.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c
         with:
           tool: cargo-llvm-cov
       # CLI-only, matching `make.ps1 coverage`: the gui modules are axum wiring
