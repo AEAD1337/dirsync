@@ -15,6 +15,12 @@
 // from the original Cargo.lock and updates every other crate with
 // `cargo update -p`, which leaves the stuck ones locked where they were.
 //
+// Last, it drops duplicates the update added. `cargo update` gives a wide
+// requirement the newest version even when a locked one satisfies it too:
+// walkdir's windows-sys `>=0.60, <0.102` brings in 0.101 beside the 0.61
+// everything else uses, on every run. Cargo is asked to use the locked
+// version instead, and refuses when a dependent really needs the new one.
+//
 // Fails closed: if a lookup fails, a young crate can be neither held back nor
 // left locked, or the update brings in a package from outside crates.io (git,
 // another registry: nothing to date it by), the original Cargo.lock is
@@ -89,6 +95,51 @@ function moved(before, now) {
   return out;
 }
 
+// Versions the update added beside one that was locked before and still is,
+// each with that locked version (the newest, if there are several) as the
+// one to use instead.
+function duplicates(before, now) {
+  const out = [];
+  for (const { name, version } of moved(before, now)) {
+    const target = [...now.get(name)].filter((v) => before.get(name)?.has(v)).sort(compare).pop();
+    if (target) out.push({ name, version, target });
+  }
+  return out;
+}
+
+// Drops each duplicate that cargo can replace with the version already
+// locked. `io` is the lockfile and the cargo command: read(), write(text)
+// and cargo(args), which throws when cargo fails. One duplicate can require
+// another (windows-sys 0.101 pins windows-link 0.101), so a refused one is
+// tried again after every pass that dropped something.
+function dropDuplicates(before, io) {
+  for (let dropped = true; dropped; ) {
+    dropped = false;
+    const kept = [];
+    for (const { name, version, target } of duplicates(before, readLock(io.read()).versions)) {
+      const text = io.read();
+      const locked = readLock(text).versions;
+      // Already gone together with one dropped earlier in this pass.
+      if (!locked.get(name)?.has(version)) continue;
+      try {
+        io.cargo(['update', '-p', `${name}@${version}`, '--precise', target]);
+      } catch {
+        kept.push(`${name} ${version} stays beside ${target}: cargo could not use ${target} for every dependent`);
+        continue;
+      }
+      // The ages were checked before this step, so it may only remove versions.
+      if (moved(locked, readLock(io.read()).versions).length > 0) {
+        io.write(text);
+        kept.push(`${name} ${version} stays beside ${target}: dropping it would change other crates`);
+        continue;
+      }
+      dropped = true;
+      console.log(`  drop  ${name} ${version} (${target} is already locked and satisfies every dependent)`);
+    }
+    if (!dropped) for (const k of kept) console.log(`  both  ${k}`);
+  }
+}
+
 // Every published version of a crate with its publish date and yank state,
 // for choosing a version to hold a young one at.
 async function crateVersions(name) {
@@ -141,9 +192,9 @@ async function publishedAt(name, version) {
   return new Date(body.version.created_at);
 }
 
-function cargo(args) {
+function cargo(args, stdio = 'inherit') {
   console.log(`>> cargo ${args.join(' ')}`);
-  execFileSync('cargo', args, { cwd: ROOT, stdio: 'inherit' });
+  execFileSync('cargo', args, { cwd: ROOT, stdio });
 }
 
 async function main() {
@@ -200,10 +251,17 @@ async function main() {
         if (ages.get(key).getTime() > cutoff) young.push(c);
       }
       if (young.length === 0) {
-        for (const c of changes) {
+        dropDuplicates(before, {
+          read: () => fs.readFileSync(LOCK, 'utf8'),
+          write: (text) => fs.writeFileSync(LOCK, text),
+          // Piped: a refusal is an expected answer here, not an error to show.
+          cargo: (args) => cargo(args, 'pipe'),
+        });
+        const kept = moved(before, readLock(fs.readFileSync(LOCK, 'utf8')).versions);
+        for (const c of kept) {
           console.log(`  ok    ${c.name} ${c.version} (published ${ages.get(`${c.name}@${c.version}`).toISOString().slice(0, 10)})`);
         }
-        console.log(`cargo-cooldown: ${changes.length} crate version(s) updated, all at least ${DAYS} days old.`);
+        console.log(`cargo-cooldown: ${kept.length} crate version(s) updated, all at least ${DAYS} days old.`);
         return null;
       }
       // A young crate may be impossible to hold on its own while another young
@@ -279,5 +337,5 @@ if (require.main === module) {
     process.exit(1);
   });
 } else {
-  module.exports = { readLock, holdTarget };
+  module.exports = { readLock, holdTarget, duplicates, dropDuplicates };
 }
