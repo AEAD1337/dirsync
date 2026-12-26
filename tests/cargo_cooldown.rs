@@ -71,6 +71,20 @@ fn an_upgrade_a_new_crate_and_an_old_duplicate_are_left_alone() {
 }
 
 #[test]
+fn an_upgrade_beside_an_older_line_is_not_a_duplicate() {
+    // 0.12.3 replaces 0.12.2 on its own semver line; 0.10.4 was beside it all
+    // along. Collapsing the two would downgrade block-buffer.
+    let Some(found) = node(
+        "const before = m.readLock(lock('block-buffer 0.10.4', 'block-buffer 0.12.2')).versions;
+         const now = m.readLock(lock('block-buffer 0.10.4', 'block-buffer 0.12.3')).versions;
+         result(m.duplicates(before, now));",
+    ) else {
+        return;
+    };
+    assert_eq!(found, serde_json::json!([]));
+}
+
+#[test]
 fn a_duplicate_cargo_can_resolve_leaves_the_lockfile() {
     let Some(found) = node(
         "const original = lock('windows-sys 0.61.2');

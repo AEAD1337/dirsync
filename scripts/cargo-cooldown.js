@@ -97,10 +97,13 @@ function moved(before, now) {
 
 // Versions the update added beside one that was locked before and still is,
 // each with that locked version (the newest, if there are several) as the
-// one to use instead.
+// one to use instead. An upgrade is not an addition: cargo locks one version
+// per semver line, so a version whose line was locked before replaced that
+// one, whatever other lines the crate has beside it.
 function duplicates(before, now) {
   const out = [];
   for (const { name, version } of moved(before, now)) {
+    if ([...(before.get(name) ?? [])].some((v) => sameLine(v, version))) continue;
     const target = [...now.get(name)].filter((v) => before.get(name)?.has(v)).sort(compare).pop();
     if (target) out.push({ name, version, target });
   }
