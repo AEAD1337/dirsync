@@ -1,4 +1,5 @@
-import type { Action } from 'svelte/action';
+import { untrack } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
 
 // Shared modal keyboard behaviour for dialogs and the context menu: initial
 // focus, Tab kept inside, Escape closes, focus handed back on close. Traps
@@ -15,7 +16,7 @@ export interface TrapOptions {
 
 interface Trap {
   node: HTMLElement;
-  opts: TrapOptions;
+  options: () => TrapOptions;
 }
 
 const FOCUSABLE = [
@@ -42,15 +43,16 @@ function focusables(node: HTMLElement): HTMLElement[] {
 function onKeydown(e: KeyboardEvent) {
   const top = stack[stack.length - 1];
   if (!top) return;
+  const opts = top.options();
 
   if (e.key === 'Escape') {
     e.preventDefault();
     e.stopPropagation();
-    top.opts.onclose();
+    opts.onclose();
     return;
   }
 
-  const isArrow = top.opts.arrows
+  const isArrow = opts.arrows
     && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End');
   if (e.key !== 'Tab' && !isArrow) return;
 
@@ -79,30 +81,32 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /**
- * `use:trapFocus={{ onclose }}` on the dialog (or menu) element. Initial focus
- * goes to the first `[data-autofocus]` descendant, else the first focusable
- * one, else the element itself (give it tabindex="-1").
+ * `{@attach trapFocus(() => ({ onclose }))}` on the dialog (or menu) element.
+ * Initial focus goes to the first `[data-autofocus]` descendant, else the
+ * first focusable one, else the element itself (give it tabindex="-1").
+ *
+ * An attachment re-runs when state it read changes, and a second run would
+ * move the focus while the dialog is open and forget what opened it. So the
+ * options are a function, called on each key press only, and the setup is
+ * untracked.
  */
-export const trapFocus: Action<HTMLElement, TrapOptions> = (node, opts) => {
-  const trap: Trap = { node, opts: opts ?? { onclose: () => {} } };
-  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+export function trapFocus(options: () => TrapOptions): Attachment<HTMLElement> {
+  return (node) => untrack(() => {
+    const trap: Trap = { node, options };
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-  stack.push(trap);
-  if (stack.length === 1) window.addEventListener('keydown', onKeydown, true);
+    stack.push(trap);
+    if (stack.length === 1) window.addEventListener('keydown', onKeydown, true);
 
-  const initial = node.querySelector<HTMLElement>('[data-autofocus]') ?? focusables(node)[0] ?? node;
-  initial.focus();
+    const initial = node.querySelector<HTMLElement>('[data-autofocus]') ?? focusables(node)[0] ?? node;
+    initial.focus();
 
-  return {
-    update(next: TrapOptions) {
-      trap.opts = next;
-    },
-    destroy() {
+    return () => {
       const idx = stack.indexOf(trap);
       if (idx !== -1) stack.splice(idx, 1);
       if (stack.length === 0) window.removeEventListener('keydown', onKeydown, true);
       // Hand focus back to what opened us, when it still exists.
       if (previous && previous.isConnected && previous !== document.body) previous.focus();
-    },
-  };
-};
+    };
+  });
+}

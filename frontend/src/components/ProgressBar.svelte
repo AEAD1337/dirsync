@@ -14,7 +14,7 @@
 {#if visible}
   <div class="progress-wrap">
     <div class="progress-track">
-      <div class="progress-fill {color}" style="width: {pct}%" class:indeterminate></div>
+      <div class={['progress-fill', color, { indeterminate }]} style="width: {pct}%"></div>
       <!-- The label twice: once in the track's text colour, and over it once
            in the fill's, clipped to the fill. The fill edge usually crosses
            the centred label, and no single colour reads on both sides. -->

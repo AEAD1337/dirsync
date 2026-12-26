@@ -795,7 +795,7 @@
      WebSocket client goes away, which a reload beats by reconnecting. -->
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="app" class:dark={$isDark}>
+<div class={['app', { dark: $isDark }]}>
   <TopBar
     status={currentStatus}
     previewing={previewing}

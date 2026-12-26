@@ -55,7 +55,7 @@
     aria-modal="true"
     aria-labelledby="log-title"
     tabindex="-1"
-    use:trapFocus={{ onclose }}
+    {@attach trapFocus(() => ({ onclose }))}
   >
     <div class="header">
       <span class="title" id="log-title">Log</span>

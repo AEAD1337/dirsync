@@ -52,7 +52,7 @@
     aria-modal="true"
     aria-labelledby="licenses-title"
     tabindex="-1"
-    use:trapFocus={{ onclose }}
+    {@attach trapFocus(() => ({ onclose }))}
   >
     <div class="dialog-header">
       <h2 id="licenses-title">Third-Party Licenses</h2>

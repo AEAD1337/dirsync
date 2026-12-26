@@ -197,10 +197,10 @@
 
 </script>
 
-<div class="tree-panel" class:panel-active={panelActive}>
+<div class={['tree-panel', { 'panel-active': panelActive }]}>
   <div class="tree-header">
     <span class="tree-title">{title}</span>
-    <span class="tree-count" class:scanning>{headerCount}</span>
+    <span class={['tree-count', { scanning }]}>{headerCount}</span>
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -237,14 +237,12 @@
       <!-- Top spacer keeps the scrollbar thumb at the correct position. -->
       <div style="padding-top: {topPad}px">
         {#each visibleRows as row, i (firstVisible + i)}
-          {@const index = firstVisible + i}
+          {const index = $derived(firstVisible + i)}
           {#if row === null}
             <div class="tree-gap"></div>
           {:else if row.rowType === 'dir'}
             <div
-              class="tree-dir"
-              class:dir-active={$activeDirs.has(row.path)}
-              class:row-focused={index === focusedIndex}
+              class={['tree-dir', { 'dir-active': $activeDirs.has(row.path), 'row-focused': index === focusedIndex }]}
               style="padding-left: {8 + row.depth * 16}px"
               title={`${row.name}/\n${dirTooltipHint}`}
               role="button"
@@ -253,18 +251,16 @@
               onkeydown={(e) => onRowKey(e, index, row.path)}
               oncontextmenu={(e) => onContextMenu(e, row.path)}
             >
-              <span class="dir-chevron" class:collapsed={$collapsedDirs.has(row.path)}>▾</span>
+              <span class={['dir-chevron', { collapsed: $collapsedDirs.has(row.path) }]}>▾</span>
               <span class="dir-name">{row.name}/</span>
               {#if dirCounts[row.path] || dirSizes[row.path]}
                 <span class="dir-size">{dirStats(row.path)}</span>
               {/if}
             </div>
           {:else}
-            {@const error = $opErrors.get(row.path)}
+            {const error = $derived($opErrors.get(row.path))}
             <div
-              class="tree-row"
-              class:has-error={!!error}
-              class:row-focused={index === focusedIndex}
+              class={['tree-row', { 'has-error': !!error, 'row-focused': index === focusedIndex }]}
               style="padding-left: {8 + row.depth * 16}px"
               title={rowTooltip(row, error)}
               role="button"

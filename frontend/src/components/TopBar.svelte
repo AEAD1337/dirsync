@@ -396,8 +396,7 @@
       </button>
       <button
         type="button"
-        class="icon-btn close"
-        class:armed={closeArmed}
+        class={['icon-btn', 'close', { armed: closeArmed }]}
         title={closeArmed ? 'Click again to close' : 'Close dirsync'}
         aria-label={closeArmed ? 'Click again to close' : 'Close dirsync'}
         onclick={requestClose}
@@ -440,8 +439,7 @@
       <span class="path-label">SRC</span>
       <div class="path-input-wrap">
         <input
-          class="path-input"
-          class:path-missing={srcExists === false}
+          class={['path-input', { 'path-missing': srcExists === false }]}
           disabled={pathsLocked}
           bind:value={$src}
           placeholder="/source/directory"
@@ -457,8 +455,7 @@
             {#each srcCompletions as c, i}
               <button
                 type="button"
-                class="ac-item"
-                class:ac-highlight={i === srcHighlight}
+                class={['ac-item', { 'ac-highlight': i === srcHighlight }]}
                 title={c}
                 onmouseenter={() => srcHighlight = i}
                 onclick={() => pickCompletion(c, 'src')}
@@ -473,8 +470,7 @@
       <span class="path-label">DST</span>
       <div class="path-input-wrap">
         <input
-          class="path-input"
-          class:path-missing={dstExists === false}
+          class={['path-input', { 'path-missing': dstExists === false }]}
           disabled={pathsLocked}
           bind:value={$dst}
           placeholder="/destination/directory"
@@ -490,8 +486,7 @@
             {#each dstCompletions as c, i}
               <button
                 type="button"
-                class="ac-item"
-                class:ac-highlight={i === dstHighlight}
+                class={['ac-item', { 'ac-highlight': i === dstHighlight }]}
                 title={c}
                 onmouseenter={() => dstHighlight = i}
                 onclick={() => pickCompletion(c, 'dst')}
@@ -543,7 +538,7 @@
       Cancel
     </button>
     {#if status !== 'idle' || previewing || running}
-      {@const displayStatus = (status === 'idle' && previewing) ? 'previewing' : (status === 'idle' && running) ? 'running' : status}
+      {const displayStatus = $derived((status === 'idle' && previewing) ? 'previewing' : (status === 'idle' && running) ? 'running' : status)}
       <span class="status-badge status-{displayStatus}">{displayStatus}</span>
     {/if}
     <button
@@ -578,7 +573,7 @@
       aria-modal="true"
       aria-labelledby="browse-title"
       tabindex="-1"
-      use:trapFocus={{ onclose: closeBrowse }}
+      {@attach trapFocus(() => ({ onclose: closeBrowse }))}
     >
       <div class="browse-header">
         <span class="browse-title" id="browse-title">Select {browsingSide.toUpperCase()} directory</span>
@@ -603,8 +598,7 @@
         {#each browseEntries as entry}
           <button
             type="button"
-            class="browse-entry"
-            class:dir={entry.is_dir}
+            class={['browse-entry', { dir: entry.is_dir }]}
             onclick={() => entry.is_dir ? navigateBrowse(entry.path) : null}
           >
             <span class="entry-icon">{entry.is_dir ? '📁' : '📄'}</span>

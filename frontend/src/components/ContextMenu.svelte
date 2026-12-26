@@ -38,7 +38,7 @@
   aria-label="Row actions"
   tabindex="-1"
   style="left:{clampedX}px; top:{clampedY}px"
-  use:trapFocus={{ onclose, arrows: true }}
+  {@attach trapFocus(() => ({ onclose, arrows: true }))}
 >
   {#if showSkip}
     <button
