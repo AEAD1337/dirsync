@@ -199,6 +199,16 @@ The 1 MB threshold matches the partial-hashing threshold, which is a coincidence
 
 ---
 
+## Release builds carry no build-machine paths
+
+**Decision:** `trim-paths = "object"` in the release profile.
+
+**Why:** panic messages embed the source path of every dependency and of the standard library. Without it, a locally built release GUI exe held the builder's home directory, user name included, 400 times, and the published one the CI runner's. Cargo now writes `/cargo/registry/...` and `/rustc/<commit>/...` instead, which also saves about 19 KB. `"object"` leaves compiler diagnostics alone; `"all"` would rewrite the paths editors use to jump to an error.
+
+**Trade-off:** Cargo before 1.101 rejects the key outright, even for `cargo metadata`, so `rust-version` is 1.101. The runner images can lag behind a new Rust release, so every CI job that runs cargo on this package updates Rust first.
+
+---
+
 ## build.rs writes into the source tree
 
 **Decision:** `build.rs` writes back into the working tree whenever Cargo runs it. That is not every `cargo build`: Cargo re-runs it only when a declared input changes (`rerun-if-changed`: `build.rs`, `Cargo.lock`, which a version bump rewrites, the icon, `frontend/src`, `frontend/public`, `frontend/index.html` and the frontend's package and build config files; `rerun-if-env-changed`: `SKIP_FRONTEND_BUILD`). Each run writes:

@@ -44,6 +44,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Cargo.toml's rust-version can be newer than the Rust on the runner image.
+      - name: Update Rust
+        run: rustup update stable --no-self-update
       - name: Add llvm-tools
         run: rustup component add llvm-tools-preview
       # Third-party action pinned to a full commit SHA: a tag can be moved to

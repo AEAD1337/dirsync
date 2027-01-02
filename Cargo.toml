@@ -2,8 +2,8 @@
 name = "dirsync"
 version = "1.1.9"
 edition = "2024"
-# std::fs::set_times (executor: mtime writes on readonly and shared files).
-rust-version = "1.99"
+# profile.release.trim-paths; older Cargo versions reject the key.
+rust-version = "1.101"
 description = "One-way directory mirror sync with smart rename/move detection"
 license = "GPL-3.0-only"
 
@@ -71,6 +71,9 @@ sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
 strip = "symbols"
 lto = "thin"
 codegen-units = 1
+# No build-machine paths in the shipped binaries: panic locations would carry
+# the home directory of whoever built them (see docs/decisions.md).
+trim-paths = "object"
 # Optimised for size: about 28% smaller than opt-level 3, with no measurable
 # cost on hashing or copying, which are bound by the SHA hardware
 # instructions and the disk (see docs/decisions.md).
